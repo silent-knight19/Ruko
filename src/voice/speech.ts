@@ -188,7 +188,7 @@ export class SpeechCapture {
         // Some browsers never send 'end' after an error; settle without hanging.
         this.complete(epoch);
       };
-      instance.onend = () => this.complete(epoch);
+      instance.onend = () => this.complete(epoch, true);
       this.current = instance;
       this.startedAt = this.scheduler.now();
       instance.start();
@@ -214,14 +214,14 @@ export class SpeechCapture {
     const instance = this.current;
     const epoch = this.generation;
     try { instance.stop(); }
-    catch { this.complete(epoch); return; }
+    catch { this.reason = 'failed'; this.complete(epoch); return; }
     // stop() can synchronously call onend: never install a stale fallback.
     if (epoch !== this.generation || this.current !== instance) return;
     // Bound a missing 'end'; preserve only committed finals, not pending interim.
     this.clearTimers();
     this.timer = this.scheduler.timeout(() => this.complete(epoch), 1600);
   }
-  private complete(epoch: number) {
+  private complete(epoch: number, browserEnded = false) {
     if (epoch !== this.generation || !this.current) return;
     this.clearTimers();
     const instance = this.current;
@@ -232,8 +232,9 @@ export class SpeechCapture {
     const reason = this.reason;
     ++this.generation;
     instance.onresult = null; instance.onerror = null; instance.onend = null;
-    // A settled/error instance must never linger with live recognition.
-    if (reason !== 'ended' && reason !== 'limit') {
+    // A browser that omits 'end', errors or throws from stop() may still
+    // capture audio. Force abort unless its native end event was observed.
+    if (!browserEnded) {
       try { instance.abort(); } catch { /* already terminated */ }
     }
     this.finals.clear();
