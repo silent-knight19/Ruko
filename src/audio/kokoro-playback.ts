@@ -48,9 +48,11 @@ export class KokoroPlayback{
     const fail=()=>{if(valid()&&!settled){settled=true;this.fail();}};
     worker.onmessage=event=>{
       if(!valid()||settled)return;
-      const raw=event.data as {ok?:unknown;request?:unknown;wav?:unknown}|null;
+      const raw=event.data as {ok?:unknown;request?:unknown;wav?:unknown;progress?:unknown}|null;
       const returned=parseKokoroRequest(raw?.request);
-      if(raw?.ok!==true||!returned||returned.clip!==clip||returned.sessionId!==request.sessionId||returned.revision!==request.revision||returned.generation!==request.generation||!(raw.wav instanceof ArrayBuffer)||raw.wav.byteLength<44||raw.wav.byteLength>44+2*KOKORO_MAX_SAMPLES){fail();return;}
+      const same=Boolean(returned&&returned.clip===clip&&returned.sessionId===request.sessionId&&returned.revision===request.revision&&returned.generation===request.generation);
+      if(same&&typeof raw?.progress==='string'&&['manifest','voice','model','ort-import','session','inputs','run','pcm'].includes(raw.progress)&&Object.keys(raw).sort().join(',')==='progress,request')return;
+      if(raw?.ok!==true||!same||!(raw.wav instanceof ArrayBuffer)||raw.wav.byteLength<44||raw.wav.byteLength>44+2*KOKORO_MAX_SAMPLES){fail();return;}
       const data=new DataView(raw.wav);
       if(data.getUint32(0)!==0x52494646||data.getUint32(8)!==0x57415645||data.getUint32(24,true)!==24000||data.getUint32(40,true)!==raw.wav.byteLength-44){fail();return;}
       settled=true;this.clearTimer();

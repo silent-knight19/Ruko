@@ -7,6 +7,7 @@ type Session={run:(feeds:Record<string,Tensor>)=>Promise<Record<string,Tensor>>;
 type Ort={env:{wasm:{numThreads:number;proxy:boolean;wasmPaths:string}};Tensor:new(type:string,data:BigInt64Array|Float32Array,dims:readonly number[])=>Tensor;InferenceSession:{create:(bytes:ArrayBuffer,options:{executionProviders:string[]})=>Promise<Session>}};
 const scope=self as unknown as {location:Location;onmessage:((event:MessageEvent<unknown>)=>void)|null;postMessage:(message:unknown,transfer?:Transferable[])=>void};
 const root=new URL('/kokoro/',scope.location.origin);
+let stage='manifest';
 let initialized:Promise<{ort:Ort;session:Session;manifest:TokenManifest;voice:ArrayBuffer}>|null=null,busy=false;
 async function read(name:string,maxBytes:number,digest?:string){
   const url=new URL(name,root),response=await fetch(url,{redirect:'error',credentials:'omit',cache:'no-store'});
@@ -25,13 +26,18 @@ async function read(name:string,maxBytes:number,digest?:string){
   }
   return data.buffer;
 }
-async function init(){
+async function init(progress:(phase:string)=>void){
+  progress('manifest');
   const manifest=parseTokenManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await read('manifest.json',65536))));
   if(!manifest)throw Error('invalid speech manifest');
+  progress('voice');
   const voice=await read('hf_alpha.bin',KOKORO_ASSETS[1].maxBytes,KOKORO_ASSETS[1].sha256);
+  progress('model');
   const model=await read('model_quantized.onnx',KOKORO_ASSETS[0].maxBytes,KOKORO_ASSETS[0].sha256);
+  progress('ort-import');
   const ort=await import(/* @vite-ignore */ new URL('ort.wasm.min.mjs',root).href) as Ort;
   ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=root.href;
+  progress('session');
   const session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
   if([...session.inputNames].sort().join(',')!=='input_ids,speed,style'||session.outputNames.length!==1)throw Error('unexpected model shape');
   return {ort,session,manifest,voice};
@@ -40,18 +46,21 @@ scope.onmessage=async event=>{
   const request=parseKokoroRequest(event.data);
   if(!request||busy){scope.postMessage({ok:false});return;}
   busy=true;
+  const progress=(phase:string)=>{stage=phase;scope.postMessage({progress:phase,request});};
   try{
-    const {ort,session,manifest,voice}=await(initialized??=init());
+    const {ort,session,manifest,voice}=await(initialized??=init(progress));
+    progress('inputs');
     const input=buildKokoroInputs(manifest.clips[request.clip].tokens,voice);
     const feeds={input_ids:new ort.Tensor('int64',input.inputIds,input.inputShape),style:new ort.Tensor('float32',input.style,input.styleShape),speed:new ort.Tensor('float32',input.speed,[1])};
     let outputs:Record<string,Tensor>={};
     try{
-      outputs=await session.run(feeds);
+      progress('run');outputs=await session.run(feeds);
+      progress('pcm');
       const audio=outputs[session.outputNames[0]!];
       if(!audio||!(audio.data instanceof Float32Array)||audio.data.length>KOKORO_MAX_SAMPLES||audio.data.length<2400)throw Error('invalid audio');
       const wav=encodeKokoroWav(audio.data);
       scope.postMessage({ok:true,request,wav},[wav]);
     }finally{for(const t of [...Object.values(feeds),...Object.values(outputs)])t.dispose?.();}
-  }catch{scope.postMessage({ok:false,request});}
+  }catch{scope.postMessage({ok:false,request,stage});}
   finally{busy=false;}
 };
