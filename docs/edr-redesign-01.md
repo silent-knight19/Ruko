@@ -5,3 +5,6 @@ User approved a complete replacement of the experience and specifically requeste
 Second implementation increment: the report selects tailored reviewed prevention IDs, validates exact evidence quotes for provisional AI harm hints and unions urgent safety routes; the user confirms harm separately. The no-key static configuration advertises disabled AI. The visual replacement is a working development route; it does not replace main until verification.
 
 User explicitly rejected keeping the replacement behind a query parameter. The redesigned application is now the default at `/` in both deployment modes. The prior UI is available only by explicit `?legacy=1` for regression testing; no legacy link in the redesigned UI. Promotion does not establish live model or physical voice acceptance.
+
+
+User explicitly removed the call-status checkbox and confirmation requirement. The default redesign now starts microphone capture from a deliberate tap and permits requested summary playback without a call-status gate. This supersedes the original explicit inactive-call gate for the redesigned interface. Browser permission, visibility, cancellation, and no automatic capture/playback remain enforced. AI consent and emergency routing are unchanged.

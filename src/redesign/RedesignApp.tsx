@@ -27,7 +27,6 @@ type Capability='checking'|'disabled'|'synthetic-only'|'opt-in';
 export function RedesignApp(){
   const [stage,setStage]=useState<Stage>('home');
   const [draft,setDraft]=useState<SanitizedDescription>(emptyDraft);
-  const [inactive,setInactive]=useState(false);
   const [listening,setListening]=useState(false);
   const [meterAvailable,setMeterAvailable]=useState(false);
   const [level,setLevel]=useState(0);
@@ -45,7 +44,6 @@ export function RedesignApp(){
   const [research,setResearch]=useState<PublicResearch|null>(null);
   const [researchStatus,setResearchStatus]=useState('');
   const epoch=useRef(0);
-  const gate=useRef(false);
   const capture=useRef<SpeechCapture|null>(null);
   const meter=useRef<LiveMeter|null>(null);
   const playback=useRef<KokoroPlayback|null>(null);
@@ -115,19 +113,14 @@ export function RedesignApp(){
   const actions=guidance.actions;
 
   function reset(){
-    stopOperations();gate.current=false;setInactive(false);setStage('home');setDraft(emptyDraft());setAnswers(emptyHarmAnswers());
+    stopOperations();setStage('home');setDraft(emptyDraft());setAnswers(emptyHarmAnswers());
     setPrior({});setEmergency(false);setReport(null);setPreview('');setNotice('');setResearch(null);setResearchStatus('');setSeconds(60);setCanContinue(false);
-  }
-  function changeGate(value:boolean){
-    gate.current=value;setInactive(value);
-    if(!value){stopOperations();setCanContinue(false);setStage(s=>s==='capture'||s==='investigating'?'review':s);}
   }
   function emergencyHelp(){stopOperations();setEmergency(true);setStage('result');setNotice('');}
   function edit(){
     stopOperations();setReport(null);setResearch(null);setResearchStatus('');setCanContinue(false);setStage('review');setNotice('');
   }
   async function startMic(continuation=false){
-    if(!gate.current){setNotice('पहले पुष्टि करें कि संदिग्ध कॉल बंद है।');return;}
     if(document.visibilityState!=='visible')return;
     const problem=speechAvailability(window.isSecureContext,browserRecognitionFactory());
     if(problem||!capture.current){setNotice('इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। लिखकर बताएं।');edit();setNotice('इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। लिखकर बताएं।');return;}
@@ -135,7 +128,7 @@ export function RedesignApp(){
     setReport(null);setResearch(null);setResearchStatus('');setNotice('');setStage('capture');setCanContinue(false);
     if(!continuation){setDraft(emptyDraft());setSeconds(60);}
     const track=await meter.current?.start();
-    if(token!==epoch.current||!gate.current||document.visibilityState!=='visible'||!capture.current){return;}
+    if(token!==epoch.current||document.visibilityState!=='visible'||!capture.current){return;}
     setMeterAvailable(Boolean(track));
     let failure=capture.current.start(continuation,track??undefined);
     if(failure&&track&&!continuation){meter.current?.stop();setMeterAvailable(false);failure=capture.current.start(false);}
@@ -178,9 +171,9 @@ export function RedesignApp(){
     setNotice('');
   }
   function speak(){
-    if(!gate.current||listening||document.visibilityState!=='visible')return;
+    if(listening||document.visibilityState!=='visible')return;
     stopPlayback();const token=epoch.current, audioToken=audioGeneration.current;
-    const permitted=()=>audioToken===audioGeneration.current&&token===epoch.current&&gate.current&&document.visibilityState==='visible'&&!capture.current?.active;
+    const permitted=()=>audioToken===audioGeneration.current&&token===epoch.current&&document.visibilityState==='visible'&&!capture.current?.active;
     const synth='speechSynthesis' in window?window.speechSynthesis:null;
     const voice=synth?.getVoices().find(v=>v.localService&&/^hi(?:-|$)/i.test(v.lang));
     if(!urgent&&report&&voice&&synth&&typeof SpeechSynthesisUtterance!=='undefined'){
@@ -211,7 +204,6 @@ export function RedesignApp(){
   return <main className="r-shell" data-redesign-app data-stage={stage} lang="hi">
     <header className="r-top"><div><span className="r-brand">रुको<span> RUKO</span></span><p className="r-small">रुकिए। समझिए। सुरक्षित रहिए।</p></div><button className="r-quiet" onClick={reset}>नई जाँच</button></header>
     <button className="r-emergency" onClick={emergencyHelp}>पैसे चले गए हैं? तुरंत मदद लें</button>
-    <div className="r-gate"><label><input type="checkbox" checked={inactive} onChange={e=>changeGate(e.currentTarget.checked)}/> संदिग्ध कॉल बंद है / सिर्फ मैसेज आया था</label><p className="r-small">कॉल चालू है तो पहले काटें। आवाज़ के लिए पुष्टि जरूरी है।</p></div>
     {urgent&&<section className="r-urgent" data-redesign-urgent><h2>{HEADLINE[guidance.harm.headline]}</h2>{guidance.harm.reportedLoss||emergency?<p>बैंक और साइबर हेल्पलाइन से तुरंत मदद लें। जाँच पूरी होने की प्रतीक्षा न करें।</p>:null}<ActionList ids={guidance.actions.filter(id=>!['family-share','report-script','chakshu','chakshu-conditional'].includes(id))}/></section>}
     {notice&&<p role="status" className="r-notice">{notice}</p>}
     {stage==='home'&&<section className="r-home">
@@ -243,10 +235,9 @@ export function RedesignApp(){
     {stage==='investigating'&&<section className="r-card"><h1>आपकी बात की जाँच हो रही है</h1><p role="status">AI पूरे विवरण को समझकर कारण और बचाव बता रहा है।</p><progress aria-label="AI जाँच जारी है"/><p>जाँच पूरी होने तक संदिग्ध भुगतान या जानकारी न दें।</p><button className="r-secondary" onClick={localResult}>AI रोकें और स्थानीय मदद देखें</button></section>}
     {stage==='result'&&<>
       {draft.text.trim()&&<section className="r-card"><p className="r-eyebrow">{report?'AI की समीक्षा':'सीमित स्थानीय समीक्षा'}</p><h1>{urgent?'पहले जरूरी मदद लें':VERDICT[risk]}</h1>{!urgent&&report&&<p>{report.summary}</p>}
-        <button className="r-primary" disabled={!inactive||audioStatus==='playing'||audioStatus==='loading'} onClick={speak}>सारांश सुनें</button>
+        <button className="r-primary" disabled={audioStatus==='playing'||audioStatus==='loading'} onClick={speak}>सारांश सुनें</button>
         {(audioStatus==='playing'||audioStatus==='loading')&&<button className="r-secondary" onClick={stopPlayback}>आवाज़ रोकें</button>}
         {audioStatus==='failed'&&<p role="status">आवाज़ नहीं चल सकी। लिखी सलाह देखें।</p>}{audioNotice&&<p role="status">{audioNotice}</p>}
-        {!inactive&&<p className="r-small">सारांश सुनने के लिए ऊपर कॉल बंद होने की पुष्टि करें।</p>}
         <button className="r-secondary" onClick={edit}>अपनी बात सुधारें</button>
       </section>}
       <section className="r-card"><h2>नुकसान या जानकारी देने की जाँच</h2>{report?.harm.length? <p>AI को संभावित नुकसान या जानकारी देने के संकेत मिले हैं। नीचे खुद पुष्टि करें; मदद लेने में देर न करें।</p>:null}{guidance.harm.questions.map(kind=><fieldset key={kind}><legend>{kind==='credential'&&guidance.offerExposureQuestion?EXPOSURE_QUESTION:HARM_QUESTION[kind]}</legend><div className="r-answers">{(['yes','no','unknown'] as const).map(v=><button className="r-secondary" aria-pressed={answers[kind]===v} key={v} onClick={()=>answer(kind,v)}>{ANSWER[v]}</button>)}</div>{guidance.harm.contradictions.includes(kind)&&<p className="r-small">दो अलग बातें मिलीं। जरूरी मदद जारी है। पहले विवरण सुधारें; फिर सही उत्तर चुनें।</p>}</fieldset>)}</section>
