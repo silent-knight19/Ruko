@@ -33,6 +33,9 @@ jobs:
       - run: npm test
       - run: node --test scripts/check-kokoro-paths.mjs
       - run: npm run build
+      - run: node scripts/evaluate-providers.mjs --check
+      - name: Authored source line count (not generated assets or tests)
+        run: git ls-files -z src server | xargs -0 wc -l
       - run: npm audit --audit-level=high
   docker-smoke:
     # Keep explicit model-free regression coverage; full default build has a separate workflow.

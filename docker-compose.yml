@@ -5,4 +5,4 @@ services:
       args:
         RUKO_WITH_KOKORO: "${RUKO_WITH_KOKORO:-1}"
     ports:
-      - "3000:80"
+      - "127.0.0.1:${RUKO_WEB_PORT:-3000}:80"

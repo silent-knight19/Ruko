@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
-const origin = 'http://localhost:3000';
+const origin = process.env.RUKO_ORIGIN || 'http://localhost:3000';
+assert.match(origin,/^http:\/\/localhost:\d{1,5}$/,'Smoke test accepts localhost only');
 let html;
 for (let attempt = 0; attempt < 30; attempt += 1) {
   try {
@@ -16,7 +17,7 @@ for (let attempt = 0; attempt < 30; attempt += 1) {
   }
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
-assert.ok(html, 'Ruko did not respond on port 3000');
+assert.ok(html, 'Ruko did not respond at '+origin);
 assert.match(html, /<title>Ruko — रुको<\/title>/);
 assert.match(html, /<html lang="hi">/);
 const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map((match) => match[1]);
