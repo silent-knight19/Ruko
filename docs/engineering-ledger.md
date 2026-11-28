@@ -8,8 +8,8 @@ Date: 28 November 2026 (IST). Product and safety scope remains frozen.
 | P1-01 | Merged | PR #1; main 2d57dd6e8fdf83e92b1de1cd61e909ffef554777; main CI run 46124760591 quality and docker-smoke passed |
 | P1-02 | Merged | PR #2; main 434ab108e889d336230fbb3f59d4fe3463a11b91; main CI 46125153708 passed |
 | P1-03 | Merged | PR #3; main 343a7bc17ed200171f2194f552f2d608a7a4869e; main CI 46126779754 passed |
-| P1-04 | In progress | Typed journey and actual Chromium browser smoke |
-| P2-01–03 | Planned | Speech, local Hindi audio, handoffs |
+| P1-04 | Merged | PR #4; main f5e1ae3847d266c0ff416395587f40ffc592b1ba; post-merge main CI 46127639079 passed |
+| P1-SEC-01 | Merged | PR #5; main e9721536914dd471777376e4ec7bafa513f55bd9; post-merge push CI 46130084852 quality 451/451, Docker and Chromium successful |\n| P2-01 | In progress | Branch feat/p2-01-speech-lifecycle; CI and real device pending |\n| P2-02–03 | Planned | Local Hindi audio, handoffs |
 | P3-01 | Planned | Release acceptance |
 | P4 | Planned | Submission package |
 
@@ -61,3 +61,12 @@ CI 46128937856: typecheck passed, lint rejected joiners inside character classes
 CI 46129812798: typecheck and lint passed; 449/450 tests passed. Missing passive credential-demand syntax ('CVV requested') after a protective clause; add requested/demanded to post-object request verbs and corresponding negation guard. Full retest required.
 
 CI 46129869439 (head cc97873): both jobs passed; 450/450 tests, audit 0 reported vulnerabilities, Docker and real Chrome suite including mixed-code/retry checks passed. Final review adds exact external F03 mixed protective sentence, passive negative and zero-width separator tests, plus keyboard harm-answer focus recovery and subsequent Tab navigation (M02). These are additional development regressions, not holdout data. Current revision must pass full CI before merge.
+
+
+## P2-01 — Speech lifecycle (28 November 2026 IST)
+
+Task card: base `e9721536914dd471777376e4ec7bafa513f55bd9`; Phase 0 §§5.1,8.1,9.1 and G03/G04/G08; rulebook §§8–9,12.4. Objective: feature-detect standard/prefixed browser recognizers and secure origin, start only after explicit inactive call status and mic gesture, sanitize all streaming/final text immediately, commit per-instance final result index once, continue only on explicit tap with a shared 30-second cap, avoid automatic retries, handle permission/network/no-speech/errors and abort on navigation/reset/emergency/visibility/call status. UI must keep typing/scenario/emergency routes usable, never claim local-only browser voice, and never present provisional interim as final. Audio remains deferred to P2-02; do not claim full spoken guidance. No dependencies, backend, external scripts, extra recording streams or changes to risk labels/security oracle.
+
+Acceptance: strict typecheck, lint, current 451-test regression suite plus mocked voice lifecycle tests, production build, Docker + actual Chromium smoke with synthetic fake recognition, no raw values in visible interim/review, no unexpected network/storage, and separate review of current diff. Actual Hindi/Hinglish recognition on primary device cannot be simulated: G03 and manual parts of G04 remain NOT RUN until participant evidence. No claim of frozen 72 fixture completion from mock-only tests. Timebox: P2-01 allocation 3 focused hours; no P1 scope.
+
+Pre-work evidence: main CI `46130084852` (`push/main`, commit `e9721536914dd471777376e4ec7bafa513f55bd9`) succeeded, quality job `140933092027` ran Node 24.22.1 `npm ci`, typecheck, lint, 451/451 Vitest, production build, `npm audit --audit-level=high` (0 reported), Docker job `140933091795` built Compose and executed actual Chromium browser regression. PR #5 merged. This is pre-P2-01 baseline, not evidence for the new speech code. New revision tests, review and merge pending.
