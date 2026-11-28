@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch } from 'react';
 import { ACTION_COPY, ANSWER, EXPOSURE_QUESTION, FAMILY_MESSAGE, HARM_QUESTION, HEADLINE, INDICATOR, PLAYBOOK_COPY, RISK_QUESTION, VERDICT } from '../content/hindi';
 import { BASELINE_ACTIONS } from '../content/contracts';
@@ -70,6 +70,12 @@ function HarmQuestion({kind,state,guidance,dispatch,exposure=false}:{kind:HarmKi
 export function Questions({state,guidance,dispatch}:{state:IncidentState;guidance:Guidance;dispatch:Dispatch<IncidentEvent>}) {
   const d=state.description;
   const q=d?.analysis.clarification;
+  const panel=useRef<HTMLElement>(null);
+  useLayoutEffect(()=>{
+    // A revision can replace the focused harm control. Recover keyboard focus
+    // only when it fell back to the body, not when the user chose another control.
+    if(document.activeElement===document.body&&state.revision>0) panel.current?.focus();
+  },[state.revision]);
   const riskQuestion=d&&q&&!d.clarification?q:null;
   const clarify=(answer:QuestionAnswer)=>{
     if(!d||!riskQuestion)return;
@@ -82,7 +88,7 @@ export function Questions({state,guidance,dispatch}:{state:IncidentState;guidanc
     ...(riskQuestion?['risk' as const]:[]),
     ...guidance.harm.questions,
   ])];
-  return <section className="panel" data-question-panel aria-labelledby="questions-title"><h2 id="questions-title">कुछ जरूरी बातें</h2>
+  return <section className="panel" ref={panel} tabIndex={-1} data-question-panel aria-labelledby="questions-title"><h2 id="questions-title">कुछ जरूरी बातें</h2>
     <p>जवाब देना जरूरी नहीं है। मदद अभी भी ले सकते हैं।</p>
     {questionOrder.map(kind=>kind==='risk'&&riskQuestion?
       <fieldset key="risk" data-risk-question><legend>{RISK_QUESTION[riskQuestion]}</legend>

@@ -88,6 +88,7 @@ export function App() {
       {state.screen!=='input'&&<button type="button" className="primary secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
       {state.screen==='input'&&<form onSubmit={submit}>
         {editingExample&&<p>आप काल्पनिक उदाहरण सुधार रहे हैं, नया असली मामला नहीं।</p>}
+        {!editingExample&&state.description&&<p>इसी मामले में पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए “नया मामला / सब साफ़ करें” चुनें।</p>}
         <label htmlFor="description">क्या कहा गया था? अपने शब्दों में लिखिए।</label>
         <textarea ref={input} id="description" name="description" rows={5} value={draft.text} maxLength={4000}
           autoComplete="off" spellCheck={false} aria-describedby="privacy"
@@ -104,6 +105,7 @@ export function App() {
           onClick={()=>dispatch({type:'confirm-description',token:revisionToken(state)})}>हाँ, सही है</button>}
         <button type="button" className="secondary" onClick={()=>openInput(true)}>विवरण सुधारें</button>
         <button type="button" className="quiet" onClick={()=>openInput()}>दोबारा लिखिए</button>
+        {!isExample&&<p>इसी मामले का विवरण सुधारने या दोबारा लिखने पर पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए नीचे “नया मामला / सब साफ़ करें” चुनें।</p>}
       </section>
       {!guidance.harm.modules.length&&<Prevention guidance={guidance}/>}
     </>}

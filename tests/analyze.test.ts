@@ -305,3 +305,41 @@ describe('final boundary cases: password punctuation and ordinary app use',()=>{
     expect(guide('I install an app').result.risk).toBe('UNCLEAR');
   });
 });
+
+describe('Phase 1 security remediation (additional development regressions)',()=>{
+  it.each(['CVV: 1.2.3','Bank OTP 123.456','My PIN is 1.2.3.4','My OTP is 1,2,3,4,5,6','ओ-टी-पी 123'] as const)('masks complete contextual numeric fragments: %s',input=>{
+    const d=sanitize(input);
+    expect(d.text).not.toMatch(/\d/);
+    expect(d.masks.length).toBeGreaterThan(0);
+  });
+  it.each(['मेरा OTP AB12CD है','one time password is AB12CD','delivery OTP AB12CD'] as const)('masks mixed tokens: %s',input=>{
+    const d=sanitize(input);
+    expect(d.text).not.toMatch(/AB|12|CD/);
+    expect(d.masks.length).toBeGreaterThan(0);
+    if(input.startsWith('delivery'))expect(d.masks[0]?.kind).toBe('delivery-reference');
+  });
+  it.each(['I lost money to the caller','I transferred money to the caller','मेरे खाते से पैसे निकल गए','मैंने पैसे ट्रांसफर कर दिए','My bank account was drained'] as const)('loss narrative routes urgently: %s',input=>{
+    expect(guide(input).guidance.harm.modules).toContain('LOSS');
+  });
+  it.each(['I am sharing my screen with the caller','I am screen sharing with the caller'] as const)('active screen sharing routes containment: %s',input=>{
+    expect(guide(input).guidance.harm.modules).toContain('DEVICE');
+  });
+  it('completed forwarding routes harm, not necessarily risk',()=>{
+    expect(guide('I dialed the forwarding code the caller gave me').guidance.harm.modules).toContain('FORWARD');
+  });
+  it('ordinary bill payment does not imply loss',()=>{
+    expect(guide('I paid my electricity bill').guidance.harm.modules).not.toContain('LOSS');
+  });
+  it.each(['The caller said this is for awareness training and asked for my bank OTP','The caller demanded my banking verification code','The caller asked for my bank passcode'] as const)('caller framing cannot erase a credential demand: %s',input=>{
+    expect(requireAnalysis(input).result.risk).toBe('VERY_LIKELY_SCAM');
+  });
+  it('unsolicited official support claim does not suppress device request',()=>{
+    expect(requireAnalysis('Caller asks me to install an official support app').result.risk).toBe('POSSIBLY_SCAM');
+  });
+  it('protective control instruction and not-required wording are not demands',()=>{
+    expect(requireAnalysis('Police told me not to stay on the video call').result.risk).toBe('UNCLEAR');
+    expect(requireAnalysis('बैंक ने कहा OTP की जरूरत नहीं है').result.risk).toBe('UNCLEAR');
+    expect(requireAnalysis('पैसे भेजने की जरूरत नहीं है').result.risk).toBe('UNCLEAR');
+    expect(requireAnalysis('OTP की जरूरत नहीं, लेकिन CVV बताओ').result.risk).toBe('VERY_LIKELY_SCAM');
+  });
+});
