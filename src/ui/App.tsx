@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { initialIncident, incidentReducer, incidentGuidance, isCurrentRecognition, recognitionToken, revisionToken } from '../app/incident';
 import { descriptionEvent, editDraft, emptyDraft } from '../app/description';
@@ -33,7 +33,7 @@ export function App() {
   const captureRef=useRef<SpeechCapture|null>(null);
   const captureToken=useRef<OperationToken|null>(null);
   const stateRef=useRef<IncidentState>(state);
-  stateRef.current=state;
+  useLayoutEffect(()=>{stateRef.current=state;},[state]);
   // Synchronously invalidate browser ownership before React applies the
   // corresponding reducer event; prevents late recognition callbacks racing a
   // reset, visibility transition, emergency or navigation in the same task.
@@ -77,6 +77,9 @@ export function App() {
         if(!token || !isCurrentRecognition(stateRef.current,token))return;
         setVoiceSeconds(result.secondsLeft);
         setCanContinue(result.canContinue);
+        // The failed-voice fallback is immediately visible; never require
+        // another permission prompt before revealing typed/scenario help.
+        if(!result.final)setExamples(true);
         if(result.final){
           const analysis=analyze(result.final);
           if(analysis){
@@ -115,7 +118,7 @@ export function App() {
       gate.current?.focus();return;
     }
     const failure=speechAvailability(window.isSecureContext, browserRecognitionFactory(window));
-    if(failure){setNotice(errorCopy[failure]);return;}
+    if(failure){setNotice(errorCopy[failure]);setExamples(true);return;}
     if(current.recognition!=='idle')return;
     const adapter=captureRef.current;
     if(!adapter){setNotice(errorCopy.unsupported);return;}
@@ -134,6 +137,7 @@ export function App() {
       captureToken.current=null;
       send({type:'cancel-recognition'});
       setNotice(errorCopy[error]);
+      setExamples(true);
     }
   }
   function stopMic(){
