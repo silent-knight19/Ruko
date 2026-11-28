@@ -164,3 +164,18 @@ describe('silent startup warm-up',()=>{
     }finally{vi.useRealTimers();}
   });
 });
+
+describe('hybrid warm-up failure',()=>{
+  it('allows an authorized worker request to fall back without extending its deadline',()=>{
+    vi.useFakeTimers();
+    try{
+      const s=setup();s.c.warmup();const w=s.workers[0]!;
+      s.c.start(['stop_first'],s.gate,token);
+      vi.advanceTimersByTime(6000);
+      w.respond({warmup:'failed'});
+      expect(w.requests[1]).toEqual({...token,clip:'stop_first',segment:0});
+      vi.advanceTimersByTime(2000);
+      expect(w.terminated).toBe(true);expect(s.statuses.at(-1)).toBe('failed');
+    }finally{vi.useRealTimers();}
+  });
+});

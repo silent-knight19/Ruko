@@ -3,12 +3,34 @@ import { Buffer } from 'node:buffer';
 import { TextDecoder } from 'node:util';
 import fixture from '../tests/fixtures/context-eval-v1.json';
 import { createContextService } from './context-service';
+import { createTtsService } from './tts-service';
+import { MAX_WAV_BYTES } from '../src/audio/deepgram';
+import { open, readFile, stat, writeFile, rename, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+const cacheDir='/var/lib/ruko/tts-cache';
+const cachePath=(key,suffix)=>{if(!/^[a-f0-9]{64}$/.test(key))throw Error('Invalid cache key');return cacheDir+'/'+key+suffix;};
+const speechCache={
+  async read(key){try{const path=cachePath(key,'.wav');const info=await stat(path);if(!info.isFile()||info.size>MAX_WAV_BYTES)return null;
+    const data=await readFile(path);return data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
+  }catch(e){if(e.code==='ENOENT')return null;throw e;}},
+  async reserve(key){
+    // Maximum three upstream attempts per immutable text/model key across
+    // restarts. No writes or provider calls if the cache volume is unavailable.
+    for(let i=0;i<3;i++){try{const file=await open(cachePath(key,'.attempt-'+i),'wx',0o600);await file.close();return true;}catch(e){if(e.code!=='EEXIST')throw e;}}
+    return false;
+  },
+  async put(key,wav){const target=cachePath(key,'.wav'),temp=cachePath(key,'.'+randomUUID()+'.tmp');
+    try{await writeFile(temp,new Uint8Array(wav),{flag:'wx',mode:0o600});await rename(temp,target);}
+    finally{await unlink(temp).catch(()=>{});}
+  },
+};
 const MAX_BYTES=8192;
 const origin=process.env.RUKO_AI_ORIGIN||'http://localhost:3001';
 const url=new URL(origin);
 if(url.origin!==origin||url.protocol!=='http:'||!['localhost','127.0.0.1'].includes(url.hostname)||!url.port)throw Error('Invalid local origin');
 const key=name=>{const k=process.env[name]||'';return /^[!-~]{1,512}$/.test(k)?k:'';};
 const service=createContextService({enabled:process.env.RUKO_AI_ENABLE==='1',keys:{groq:key('GROQ_API_KEY'),gemini:key('GEMINI_API_KEY')},syntheticFixtures:fixture.cases.map(c=>c.input)});
+const tts=createTtsService({enabled:process.env.RUKO_DEEPGRAM_TTS_ENABLE==='1',key:key('DEEPGRAM_API_KEY'),cache:speechCache});
 function respond(res,status,body){
   if(res.destroyed||res.writableEnded)return;
   const payload=JSON.stringify(body);
@@ -43,6 +65,23 @@ const server=createServer({maxHeaderSize:8192,headersTimeout:5000,requestTimeout
     const names=req.rawHeaders.filter((_,i)=>i%2===0).map(h=>h.toLowerCase());
     if(['host','origin','content-type','content-length'].some(h=>names.filter(n=>n===h).length>1)){error(res,400,'invalid');return;}
     if(headers.host!==url.host||headers.origin!==undefined&&headers.origin!==origin||headers['sec-fetch-site']==='cross-site'){error(res,403,'blocked');return;}
+    if(req.url==='/api/tts/capabilities'){
+      if(req.method!=='GET'){error(res,405,'invalid');return;}
+      res.writeHead(200,{'content-type':'text/plain','content-length':'1','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(tts.enabled()?'1':'0');return;
+    }
+    if(req.url==='/api/tts/clip'||req.url==='/api/tts/cached'){
+      if(req.method!=='POST'){error(res,405,'invalid');return;}
+      if(headers.origin!==origin){error(res,403,'blocked');return;}
+      if(typeof headers['content-type']!=='string'||!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(headers['content-type'])||headers['content-encoding']!==undefined){error(res,415,'invalid');return;}
+      const parsed=await readBody(req);
+      if(parsed.status!==200){error(res,parsed.status,'invalid');return;}
+      const cacheOnly=req.url==='/api/tts/cached';
+      const wav=await tts.run(parsed.value,disconnected.signal,cacheOnly);
+      if(disconnected.signal.aborted)return;
+      if(!wav){error(res,cacheOnly?404:503,'unavailable');return;}
+      res.writeHead(200,{'content-type':'audio/wav','content-length':wav.byteLength,'cache-control':'no-store','x-content-type-options':'nosniff'});
+      res.end(Buffer.from(wav));return;
+    }
     if(req.url==='/api/context/capabilities'){
       if(req.method!=='GET'){error(res,405,'invalid');return;}
       respond(res,200,service.capabilities());return;
