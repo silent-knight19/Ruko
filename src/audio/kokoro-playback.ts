@@ -1,6 +1,7 @@
 import { AudioController } from './controller';
 import type { AudioStatus,MediaPort } from './controller';
 import type { ClipId } from '../content/contracts';
+import { SPOKEN_SEGMENTS } from '../content/audio';
 import type { OperationToken } from '../app/incident';
 import { KOKORO_MAX_SAMPLES } from './kokoro-assets';
 import { parseKokoroRequest } from './kokoro-contract';
@@ -12,7 +13,7 @@ export class KokoroPlayback{
   private worker:WorkerPort|null=null;
   private timer:ReturnType<typeof setTimeout>|null=null;
   private url:string|undefined;
-  private queue:ClipId[]=[];
+  private queue:{clip:ClipId;segment:number}[]=[];
   private active:()=>boolean=()=>false;
   private token:OperationToken|null=null;
   private readonly media:AudioController;
@@ -35,14 +36,15 @@ export class KokoroPlayback{
   private fail(){this.stop(false);this.status('failed');}
   start(plan:readonly ClipId[],permitted:()=>boolean,token:OperationToken){
     this.stop(false);const generation=this.generation;
-    this.active=()=>generation===this.generation&&permitted();this.token=token;this.queue=[...new Set(plan)];
+    this.active=()=>generation===this.generation&&permitted();this.token=token;this.queue=[...new Set(plan)].flatMap(clip=>SPOKEN_SEGMENTS[clip].map((_,segment)=>({clip,segment})));
     if(!this.active()||!this.queue.length){this.stop();return;}
     try{this.worker=this.createWorker();this.next();}catch{this.fail();}
   }
   private next(){
     if(!this.active()||!this.worker||!this.token){this.stop();return;}
-    const clip=this.queue.shift();if(!clip){this.stop();return;}
-    const worker=this.worker,generation=this.generation,request={...this.token,clip};
+    const part=this.queue.shift();if(!part){this.stop();return;}
+    const {clip,segment}=part;
+    const worker=this.worker,generation=this.generation,request={...this.token,clip,segment};
     const valid=()=>this.generation===generation&&this.worker===worker&&this.active();
     let settled=false;
     const fail=()=>{if(valid()&&!settled){settled=true;this.fail();}};
@@ -50,7 +52,7 @@ export class KokoroPlayback{
       if(!valid()||settled)return;
       const raw=event.data as {ok?:unknown;request?:unknown;wav?:unknown;progress?:unknown}|null;
       const returned=parseKokoroRequest(raw?.request);
-      const same=Boolean(returned&&returned.clip===clip&&returned.sessionId===request.sessionId&&returned.revision===request.revision&&returned.generation===request.generation);
+      const same=Boolean(returned&&returned.clip===clip&&returned.segment===segment&&returned.sessionId===request.sessionId&&returned.revision===request.revision&&returned.generation===request.generation);
       if(same&&typeof raw?.progress==='string'&&['manifest','voice','model','ort-import','session','inputs','run','pcm'].includes(raw.progress)&&Object.keys(raw).sort().join(',')==='progress,request')return;
       if(raw?.ok!==true||!same||!(raw.wav instanceof ArrayBuffer)||raw.wav.byteLength<44||raw.wav.byteLength>44+2*KOKORO_MAX_SAMPLES){fail();return;}
       const data=new DataView(raw.wav);

@@ -50,7 +50,7 @@ scope.onmessage=async event=>{
   try{
     const {ort,session,manifest,voice}=await(initialized??=init(progress));
     progress('inputs');
-    const input=buildKokoroInputs(manifest.clips[request.clip].tokens,voice);
+    const input=buildKokoroInputs(manifest.clips[request.clip].segments[request.segment]!.tokens,voice);
     const feeds={input_ids:new ort.Tensor('int64',input.inputIds,input.inputShape),style:new ort.Tensor('float32',input.style,input.styleShape),speed:new ort.Tensor('float32',input.speed,[1])};
     let outputs:Record<string,Tensor>={};
     try{

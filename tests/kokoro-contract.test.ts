@@ -3,7 +3,7 @@ import { buildKokoroInputs,encodeKokoroWav,parseKokoroRequest } from '../src/aud
 import { KOKORO_ASSETS,KOKORO_MAX_SAMPLES,KOKORO_REVISION } from '../src/audio/kokoro-assets';
 import { CLIP_IDS } from '../src/content/contracts';
 
-const req={clip:'play_bank',sessionId:1,revision:0,generation:0};
+const req={clip:'play_bank',segment:0,sessionId:1,revision:0,generation:0};
 describe('P3-TTS-01 bounded Kokoro foundation',()=>{
   it('pins one immutable model and two Hindi candidate voices',()=>{
     expect(KOKORO_REVISION).toMatch(/^[a-f0-9]{40}$/);
@@ -16,7 +16,7 @@ describe('P3-TTS-01 bounded Kokoro foundation',()=>{
       expect(Boolean(parseKokoroRequest({...req,clip}))).toBe(true);
     }
     for(const value of [null,[],{}, {...req,clip:'raw transcript'}, {...req,clip:'https://example.test'},
-      {...req,text:'private'}, {...req,sessionId:0},{...req,revision:-1},{...req,generation:Infinity},
+      {...req,text:'private'}, {...req,segment:-1},{...req,segment:99},{...req,segment:0.5}, {...req,sessionId:0},{...req,revision:-1},{...req,generation:Infinity},
       {...req,generation:1.5},{...req,generation:Number.MAX_SAFE_INTEGER+1}])expect(parseKokoroRequest(value)).toBeNull();
   });
   it('builds padded int64 IDs and selects the unpadded length style row',()=>{

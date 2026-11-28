@@ -76,7 +76,7 @@ Assessment evidence and the priority clarification lead the review view; ordinar
 
 ## Kokoro runtime architecture
 
-[EDR-TTS-02](docs/edr-tts-02.md) supersedes the conflicting fixed-recording provisions of [EDR-TTS-01](docs/edr-tts-01.md). A single browser worker loads the local q8 model and Hindi voice; it receives only approved clip IDs and incident ownership tokens. A bounded, generated WAV is played through the existing exclusive audio controller, then its object URL is revoked. Call-active, microphone use, reset, navigation, hidden page and emergency transitions cancel obsolete synthesis/playback. Written emergency guidance never waits. Browser ASR may still use its vendor network service.
+[EDR-TTS-02](docs/edr-tts-02.md) supersedes the conflicting fixed-recording provisions of [EDR-TTS-01](docs/edr-tts-01.md). A single browser worker loads the local q8 model and Hindi voice; it receives only approved clip IDs, their bounded sentence indexes and incident ownership tokens. A version-2 manifest preserves every sentence in order, with 1930 digits kept together. Each sentence has an eight-second synthesis deadline, and uses the same model session during a playback queue. A bounded generated WAV is played through the existing exclusive audio controller, then its object URL is revoked. Preparation must be rerun if an old version-1 manifest is present. Call-active, microphone use, reset, navigation, hidden page and emergency transitions cancel obsolete synthesis/playback. Written emergency guidance never waits. Browser ASR may still use its vendor network service.
 
 ## Optional private AI gateway (synthetic evaluation only)
 

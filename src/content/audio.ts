@@ -24,3 +24,6 @@ export const AUDIO_COPY = {
 // deliberately spoken digit by digit rather than as a year.
 const say=(text:string)=>text.replaceAll('OTP','ओ टी पी').replaceAll('UPI','यू पी आई').replaceAll('PIN','पिन').replaceAll('1930','एक, नौ, तीन, शून्य').replaceAll('।','.').trim();
 export const SPOKEN_COPY=Object.fromEntries(Object.entries(AUDIO_COPY).map(([id,text])=>[id,say(text)])) as Readonly<Record<ClipId,string>>;
+
+// Split only at reviewed sentence boundaries, never inside a number or instruction.
+export const SPOKEN_SEGMENTS=Object.fromEntries(Object.entries(SPOKEN_COPY).map(([id,text])=>[id,text.split(/(?<=\.)\s+/u)])) as Readonly<Record<ClipId,readonly string[]>>;

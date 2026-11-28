@@ -4,7 +4,7 @@ import type { WorkerPort } from '../src/audio/kokoro-playback';
 import type { MediaPort,AudioStatus } from '../src/audio/controller';
 import { parseTokenManifest,kokoroThreadCount } from '../src/audio/kokoro-runtime';
 import { KOKORO_REVISION } from '../src/audio/kokoro-assets';
-import { SPOKEN_COPY,AUDIO_COPY } from '../src/content/audio';
+import { SPOKEN_COPY,SPOKEN_SEGMENTS,AUDIO_COPY } from '../src/content/audio';
 import { encodeKokoroWav } from '../src/audio/kokoro-contract';
 import { CLIP_IDS } from '../src/content/contracts';
 class FakeMedia extends EventTarget{
@@ -27,7 +27,7 @@ function setup(){
   return {media,statuses,workers,revoked,c,gate:()=>allowed,block:()=>{allowed=false;}};
 }
 const wav=()=>encodeKokoroWav(new Float32Array([.1,-.1,.2]));
-const manifest=()=>({version:1,revision:KOKORO_REVISION,voice:'hf_alpha',clips:Object.fromEntries(CLIP_IDS.map(id=>[id,{text:SPOKEN_COPY[id],tokens:[1,2]}]))});
+const manifest=()=>({version:2,revision:KOKORO_REVISION,voice:'hf_alpha',clips:Object.fromEntries(CLIP_IDS.map(id=>[id,{text:SPOKEN_COPY[id],segments:SPOKEN_SEGMENTS[id].map(text=>({text,tokens:[1,2]}))}]))});
 describe('runtime-only Kokoro speech',()=>{
   it('uses at most four WASM threads only when the origin supports isolation',()=>{
     for(const cores of [1,2,4,8,16,NaN,Infinity,0,-1,2.5])expect(kokoroThreadCount(false,cores)).toBe(1);
@@ -41,22 +41,28 @@ describe('runtime-only Kokoro speech',()=>{
     expect(SPOKEN_COPY.play_payment).toContain('यू पी आई पिन');
     for(const id of CLIP_IDS){expect(SPOKEN_COPY[id]).toMatch(/\.$/);expect(SPOKEN_COPY[id]).not.toMatch(/1930|OTP|UPI|PIN|।/);}
     expect(SPOKEN_COPY.route_device).toContain('है, इंटरनेट');
+    for(const id of CLIP_IDS)expect(SPOKEN_SEGMENTS[id].join(' ')).toBe(SPOKEN_COPY[id]);
+    expect(SPOKEN_SEGMENTS.stop_first).toHaveLength(3);
+    expect(SPOKEN_SEGMENTS.route_loss[0]).toContain('एक, नौ, तीन, शून्य');
   });
   it('accepts exactly the compiled text and bounded token rows for all 15 IDs',()=>{
     const m=manifest();expect(parseTokenManifest(m)).not.toBeNull();
     expect(parseTokenManifest({...m,voice:'arbitrary'})).toBeNull();
     expect(parseTokenManifest({...m,revision:'wrong'})).toBeNull();
     expect(parseTokenManifest({...m,clips:{...m.clips,stop_first:{text:'raw transcript',tokens:[1]}}})).toBeNull();
-    expect(parseTokenManifest({...m,clips:{...m.clips,stop_first:{text:SPOKEN_COPY.stop_first,tokens:[0]}}})).toBeNull();
+    expect(parseTokenManifest({...m,clips:{...m.clips,stop_first:{text:SPOKEN_COPY.stop_first,segments:SPOKEN_SEGMENTS.stop_first.map(text=>({text,tokens:[0]}))}}})).toBeNull();
   });
   it('sends only approved ID and ownership, speaks an ordered queue and revokes each WAV',async()=>{
     const s=setup();s.c.start(['route_device','route_loss','route_loss'],s.gate,token);
-    const w=s.workers[0]!;expect(w.requests).toEqual([{...token,clip:'route_device'}]);expect(s.media.plays).toEqual([]);
-    w.respond({ok:true,request:w.requests[0],wav:wav()});await Promise.resolve();
-    expect(s.media.plays).toEqual(['blob:local-1']);expect(s.statuses.at(-1)).toBe('playing');
-    s.media.finish();expect(s.revoked).toEqual(['blob:local-1']);expect(w.requests).toHaveLength(2);
-    w.respond({ok:true,request:w.requests[1],wav:wav()});await Promise.resolve();
-    s.media.finish();expect(s.revoked).toEqual(['blob:local-1','blob:local-2']);expect(w.terminated).toBe(true);expect(s.statuses.at(-1)).toBe('idle');
+    const w=s.workers[0]!;expect(w.requests).toEqual([{...token,clip:'route_device',segment:0}]);expect(s.media.plays).toEqual([]);
+    const expected=(['route_device','route_loss'] as const).flatMap(clip=>SPOKEN_SEGMENTS[clip].map((_,segment)=>({...token,clip,segment})));
+    for(let i=0;i<expected.length;i++){
+      expect(w.requests[i]).toEqual(expected[i]);
+      w.respond({ok:true,request:w.requests[i],wav:wav()});await Promise.resolve();
+      expect(s.media.plays.at(-1)).toBe('blob:local-'+(i+1));expect(s.statuses.at(-1)).toBe('playing');
+      s.media.finish();expect(s.revoked.at(-1)).toBe('blob:local-'+(i+1));
+    }
+    expect(w.requests).toEqual(expected);expect(w.terminated).toBe(true);expect(s.statuses.at(-1)).toBe('idle');
   });
   it('does not load a model before the call gate and drops cancelled or superseded worker responses',()=>{
     const s=setup();s.block();s.c.start(['stop_first'],s.gate,token);expect(s.workers).toHaveLength(0);
@@ -69,7 +75,7 @@ describe('runtime-only Kokoro speech',()=>{
     vi.useFakeTimers();
     try{
       const s=setup();s.c.start(['stop_first'],s.gate,token);const w=s.workers[0]!;
-      w.respond({ok:true,request:{...token,clip:'route_loss'},wav:wav()});
+      w.respond({ok:true,request:{...token,clip:'stop_first',segment:1},wav:wav()});
       expect(s.statuses.at(-1)).toBe('failed');expect(w.terminated).toBe(true);
       s.c.start(['stop_first'],s.gate,token);const x=s.workers[1]!;
       x.respond({ok:true,request:x.requests[0],wav:new ArrayBuffer(50)});expect(s.statuses.at(-1)).toBe('failed');

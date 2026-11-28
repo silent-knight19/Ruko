@@ -38,7 +38,7 @@ def compile_assets():
     run('node','scripts/prepare-kokoro.mjs')
     run('node','scripts/prepare-kokoro.mjs','--verify-only')
     source=json.loads(subprocess.check_output(['node','--input-type=module','-e',
-        "import {SPOKEN_COPY} from './src/content/audio.ts';process.stdout.write(JSON.stringify(SPOKEN_COPY))"],cwd=ROOT,text=True))
+        "import {SPOKEN_COPY,SPOKEN_SEGMENTS} from './src/content/audio.ts';process.stdout.write(JSON.stringify(Object.fromEntries(Object.keys(SPOKEN_COPY).map(id=>[id,{text:SPOKEN_COPY[id],segments:SPOKEN_SEGMENTS[id]}]))))"],cwd=ROOT,text=True))
     with urllib.request.urlopen(VOCAB_URL,timeout=30) as response:
         if not response.geturl().startswith('https://'):
             raise RuntimeError('Invalid vocabulary URL')
@@ -51,16 +51,20 @@ def compile_assets():
         raise RuntimeError('Unexpected original Kokoro vocabulary')
     g2p=EspeakG2P(language='hi')
     clips={}
-    for clip,text in source.items():
-        phonemes,_=g2p(text)
-        missing=set(phonemes)-set(vocab)
-        if missing:
-            raise RuntimeError(f'{clip}: unmapped phonemes {sorted(missing)!r}; do not silently drop speech')
-        tokens=[vocab[p] for p in phonemes]
-        if not 1<=len(tokens)<=510 or not all(isinstance(n,int) and 0<n<=255 for n in tokens):
-            raise RuntimeError('Invalid tokens for '+clip)
-        clips[clip]={'text':text,'tokens':tokens}
-        print('Compiled',clip,len(tokens),'tokens',flush=True)
+    for clip,entry in source.items():
+        segments=[]
+        if ' '.join(entry['segments'])!=entry['text']:raise RuntimeError('Sentence coverage mismatch: '+clip)
+        for index,text in enumerate(entry['segments']):
+            phonemes,_=g2p(text)
+            missing=set(phonemes)-set(vocab)
+            if missing:
+                raise RuntimeError(f'{clip}/{index}: unmapped phonemes {sorted(missing)!r}; do not silently drop speech')
+            tokens=[vocab[p] for p in phonemes]
+            if not 1<=len(tokens)<=510 or not all(isinstance(n,int) and 0<n<=255 for n in tokens):
+                raise RuntimeError('Invalid tokens for '+clip)
+            segments.append({'text':text,'tokens':tokens})
+            print('Compiled',clip,index,len(tokens),'tokens',flush=True)
+        clips[clip]={'text':entry['text'],'segments':segments}
     with tempfile.TemporaryDirectory(prefix='ruko-kokoro-',dir=public) as tmp:
         work=Path(tmp); out=work/'ready';out.mkdir()
         info=json.loads(subprocess.check_output(['npm','pack','--json','--ignore-scripts','--pack-destination',str(work),'onnxruntime-web@'+ORT_VERSION],cwd=ROOT,text=True))[0]
@@ -87,7 +91,7 @@ def compile_assets():
             shutil.copyfile(ROOT/'docs/third-party/onnxruntime-MIT.txt',out/'ORT-LICENSE')
         shutil.copyfile(ROOT/'assets/kokoro/onnx/model_quantized.onnx',out/'model_quantized.onnx')
         shutil.copyfile(ROOT/'assets/kokoro/voices/hf_alpha.bin',out/'hf_alpha.bin')
-        (out/'manifest.json').write_text(json.dumps({'version':1,'revision':REVISION,'voice':'hf_alpha','clips':clips},ensure_ascii=False),encoding='utf-8')
+        (out/'manifest.json').write_text(json.dumps({'version':2,'revision':REVISION,'voice':'hf_alpha','clips':clips},ensure_ascii=False),encoding='utf-8')
         (out/'provenance.json').write_text(json.dumps({'ortVersion':ORT_VERSION,'ortRegistryIntegrity':info['integrity'],'vocabularyUrl':VOCAB_URL,'vocabularySha256':hashlib.sha256(config).hexdigest(),'g2p':PINS,'modelRevision':REVISION},indent=2),encoding='utf-8')
         # Do not publish or claim listening quality merely from successful setup.
         out.rename(target)
