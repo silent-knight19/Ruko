@@ -321,6 +321,10 @@ try{
   assert.equal(await evaluate('window.__rukoSpeechStarts'),1);
   assert.equal(await evaluate('window.__rukoSpeech.continuous'),false);
   assert.equal(await evaluate('window.__rukoSpeech.lang'),'hi-IN');
+  const sameGateAborts=await evaluate('window.__rukoSpeechAborts');
+  await click('नहीं / कॉल काट दी');
+  assert.equal(await evaluate('document.querySelector("main").dataset.screen'),'listening','Same call-status choice disturbed listening');
+  assert.equal(await evaluate('window.__rukoSpeechAborts'),sameGateAborts,'Same call-status choice aborted recognizer');
   await evaluate('window.__rukoEmit("मेरा बैंक OTP 849201 है",false)');
   await expectPage('document.querySelector("[data-voice-interim]")?.textContent.includes("गोपनीय जानकारी")','Interim secret not masked');
   assert.equal(await evaluate('document.body.innerText.includes("849201")'),false);
@@ -328,6 +332,7 @@ try{
   await expectPage('Boolean(document.querySelector("[data-transcript]"))','Voice final did not reach review');
   assert.equal(await evaluate('document.querySelector("[data-transcript]").textContent.includes("849201")'),false);
   assert.equal(await evaluate('Boolean(document.querySelector("[data-harm=credential]"))'),true,'Masked OTP exposure question missing');
+  await click('नहीं / कॉल काट दी');
   await click('और बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Explicit continue unavailable');
   assert.equal(await evaluate('window.__rukoSpeechStarts'),2);

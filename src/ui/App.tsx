@@ -38,13 +38,18 @@ export function App() {
   // corresponding reducer event; prevents late recognition callbacks racing a
   // reset, visibility transition, emergency or navigation in the same task.
   function send(event:IncidentEvent) {
+    const current=stateRef.current;
+    const next=incidentReducer(current,event);
+    // An ignored/no-op event must not cancel a live browser operation or
+    // clear continuation ownership while the reducer still considers it valid.
+    if(next===current)return;
     if(['reset','navigate','emergency','set-call-status','visibility','external-handoff','describe'].includes(event.type)){
       captureRef.current?.cancel();
       captureToken.current=null;
       setVoicePreview(emptyDraft());
       setCanContinue(false);
     }
-    stateRef.current=incidentReducer(stateRef.current,event);
+    stateRef.current=next;
     dispatch(event);
   }
   const brandTitle=useRef<HTMLHeadingElement>(null);
