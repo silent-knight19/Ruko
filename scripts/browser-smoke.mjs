@@ -596,7 +596,7 @@ try{
   assert.equal(await evaluate('window.__rukoSpeech.continuous'),true);
   assert.ok(await evaluate('document.querySelector("[data-voice-timer]").textContent.includes("60 सेकंड")'),'60-second recording limit missing');
   assert.equal(await evaluate('window.__rukoSpeech.lang'),'hi-IN');
-  assert.equal(await evaluate('document.querySelector("progress.voice-progress").max'),30);
+  assert.equal(await evaluate('document.querySelector("progress.voice-progress").max'),60,'Progress indicator must match one-minute capture budget');
   assert.equal(await evaluate('document.querySelector(".capture-meter .voice-bars").getAttribute("aria-hidden")'),'true');
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".capture-meter .voice-bars i")).animationName'),'none','Reduced-motion preference not honored');
