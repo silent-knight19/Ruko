@@ -55,9 +55,19 @@ jobs:
       - run: docker compose up --build -d
       - run: node scripts/smoke-http.mjs
       - run: npm run test:e2e
+      - run: docker compose -p ruko-ai-check -f compose.ai.yml config --quiet
+      - run: docker compose -p ruko-ai-check -f compose.ai.yml up --build -d
+        env:
+          RUKO_AI_ENABLE: '0'
+          GROQ_API_KEY: ''
+          GEMINI_API_KEY: ''
+          RUKO_PORT: '3001'
+      - run: node scripts/smoke-ai.mjs
       - name: Diagnostics
         if: failure()
         run: docker compose logs --no-color
       - name: Cleanup
         if: always()
-        run: docker compose down --remove-orphans
+        run: |
+          docker compose -p ruko-ai-check -f compose.ai.yml down --remove-orphans
+          docker compose down --remove-orphans

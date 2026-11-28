@@ -10,10 +10,10 @@ export default [
   },
   ...tseslint.configs.recommended,
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'server/**/*.mjs'],
     ...js.configs.recommended,
     languageOptions: {
-      globals: { fetch: 'readonly', AbortSignal: 'readonly', URL: 'readonly', setTimeout: 'readonly', console: 'readonly', process: 'readonly', WebSocket: 'readonly', clearTimeout: 'readonly' },
+      globals: { fetch: 'readonly', AbortController: 'readonly', AbortSignal: 'readonly', URL: 'readonly', setTimeout: 'readonly', console: 'readonly', process: 'readonly', WebSocket: 'readonly', clearTimeout: 'readonly' },
     },
   },
   {
