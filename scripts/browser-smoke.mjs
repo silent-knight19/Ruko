@@ -26,7 +26,7 @@ let socket;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const pending=new Map();
 let id=0;
-const external=[],errors=[];
+const external=[],errors=[],contextRequests=[];
 async function waitFor(fn,message,attempts=100){
   for(let i=0;i<attempts;i++){
     const result=await fn();
@@ -147,6 +147,7 @@ try{
     else if(m.method==='Runtime.consoleAPICalled'&&['error','warn'].includes(m.params.type))errors.push('Console '+m.params.type);
     else if(m.method==='Network.requestWillBeSent'){
       const url=m.params.request.url;
+      if(url.startsWith(origin+'/api/context/'))contextRequests.push(new URL(url).pathname);
       if(!url.startsWith(origin+'/')&&url!==origin&&!url.startsWith('data:')&&!url.startsWith('blob:'+origin+'/'))external.push(url);
     }
   });
@@ -164,6 +165,42 @@ try{
   await assertLayout(320);
   await evaluate('document.documentElement.style.fontSize="40px"');await assertLayout(320);
   await evaluate('document.documentElement.style.fontSize=""');
+  // Public library: every lookup and guide is local, no AI request even to
+  // the same-origin gateway. Topic matching must never create a verdict.
+  const beforeLibrary=contextRequests.length;
+  assert.equal(await evaluate('document.querySelectorAll("[data-scam-id]").length'),4);
+  await clickSelector('[data-scam-expand]');
+  await expectPage('document.querySelectorAll("[data-scam-id]").length===28','Full scam library unavailable');
+  await clickSelector('[data-scam-expand]');
+  await expectPage('document.querySelectorAll("[data-scam-id]").length===4','Featured library did not collapse');
+  await evaluate('document.querySelector("[data-scam-search]").focus()');
+  await send('Input.insertText',{text:'पेंशन'});
+  await expectPage('Boolean(document.querySelector("[data-scam-id=pension]"))&&document.querySelectorAll("[data-scam-id]").length===1','Hindi topic search failed');
+  await clickSelector('[data-scam-id=pension]');
+  await expectPage('document.querySelector("main").dataset.stage==="guide"&&Boolean(document.querySelector("[data-scam-guide=pension]"))&&!document.querySelector("[data-verdict],[data-urgent],.voice-panel,[data-ai-open]")','Local guide fabricated a personalized verdict');
+  assert.equal(await evaluate('document.querySelectorAll(".guide-steps li").length'),3);
+  await assertLayout(320);
+  await evaluate('document.documentElement.style.fontSize="40px"');await assertLayout(320);
+  await evaluate('document.documentElement.style.fontSize=""');
+  await clickSelector('[data-scam-back]');
+  await expectPage('document.querySelector("[data-scam-search]").value===""','Search query persisted after leaving');
+  await evaluate('document.querySelector("[data-scam-search]").focus()');
+  await send('Input.insertText',{text:'qzxyzunknown'});
+  await expectPage('Boolean(document.querySelector("[data-scam-unknown]"))&&document.querySelectorAll("[data-scam-id]").length===0','Unknown search failed closed');
+  await clickSelector('[data-scam-unknown]');
+  await expectPage('Boolean(document.querySelector(".entry-actions .mic"))&&!document.querySelector("[data-verdict]")','Unknown topic did not offer incident assessment');
+  await resetToIssues();
+  await clickSelector('[data-scam-id=digital-arrest]');
+  await clickSelector('[data-scam-describe]');
+  await expectPage('document.querySelector(".view-heading h2").textContent.includes("गिरफ्तारी")&&!document.querySelector("[data-verdict]")','Guide-to-incident lost topic or fabricated verdict');
+  await resetToIssues();
+  await clickSelector('[data-scam-id=bank-kyc]');
+  await clickSelector('[data-scam-urgent]');
+  await expectPage('Boolean(document.querySelector("[data-urgent] [data-handoff=call]"))&&!document.querySelector("[data-verdict]")','Guide did not route reported loss immediately');
+  assert.equal(contextRequests.length,beforeLibrary,'Library search or lookup invoked AI gateway');
+  assert.deepEqual(await evaluate('[localStorage.length,sessionStorage.length]'),[0,0]);
+  console.log('28-topic local scam library search, instant guide, fallback and urgent handoff passed with zero gateway requests.');
+  await resetToIssues();
   await clickSelector('[data-issue=loss]');
   await expectPage('Boolean(document.querySelector("[data-urgent] [data-handoff=call]"))&&!document.querySelector("[data-verdict]")','Explicit loss did not route directly');
   await resetToIssues();

@@ -233,3 +233,19 @@ button.mic { min-height: 104px; font-size: 1.5rem; background: #185b54; border-c
 .shell[data-stage="flow"] .entry-actions .mic { min-height: 124px; display: flex; flex-direction: column; gap: .4rem; padding: .65rem; }
 .shell[data-stage="flow"] .entry-actions .write-action { min-height: 56px; }
 .post-call-note { color: var(--muted); margin-bottom: .35rem; }
+
+/* A local topic library, with only four featured entries unless searched/expanded. */
+.scam-search { display:grid; gap:6px; margin:14px 0 18px; }
+.scam-search label { font-weight:750; color:var(--deep); }
+.scam-search input { width:100%; min-width:0; min-height:56px; padding:.6rem .75rem; border:2px solid #97b2ae; border-radius:12px; font:inherit; color:var(--deep); background:white; }
+.scam-search input:focus { outline:3px solid #185b54; outline-offset:2px; }
+.scam-search p,.guide-disclaimer { color:#465750; }
+.library-section { border-top:1px solid #cad6d9; padding-top:16px; margin-top:18px; }
+.library-options { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:.65rem 0; }
+.library-options button { min-height:56px; }
+.scam-guide .guide-back { width:auto; margin:0 0 12px; }
+.guide-steps { padding-inline-start:1.4em; display:grid; gap:.6rem; margin-bottom:1.2rem; }
+.guide-urgent { margin-top:10px; color:#762124; border-color:#ce9495; background:#fff0ee; }
+.guide-sources { margin-top:18px; overflow-wrap:anywhere; }
+.guide-sources a { display:inline-block; min-height:44px; padding:.3rem 0; color:#185b54; }
+@media(min-width:650px){.library-options{grid-template-columns:repeat(2,minmax(0,1fr));}}

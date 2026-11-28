@@ -30,7 +30,7 @@ describe('guided journey shell',()=>{
     expect(markup).not.toMatch(/<img|<iframe|<script|<link[^>]+href=/);
   });
   it('provides exactly six real-problem choices, with an independent practice route',()=>{
-    const issues=renderToStaticMarkup(<IssueStep choose={()=>{}} practice={()=>{}}/>);
+    const issues=renderToStaticMarkup(<IssueStep choose={()=>{}} practice={()=>{}} openGuide={()=>{}}/>);
     expect(issues.match(/data-issue=/g)).toHaveLength(6);
     expect(issues).toContain('data-issue="loss"');
     expect(issues).toContain('data-issue="call"');
