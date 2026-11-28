@@ -45,7 +45,7 @@ export type IncidentEvent =
   | { readonly type: 'start-recognition' }
   | { readonly type: 'stop-recognition'; readonly token: OperationToken }
   | { readonly type: 'cancel-recognition' }
-  | { readonly type: 'recognition-ended'; readonly token: OperationToken;
+  | { readonly type: 'recognition-ended'; readonly token: OperationToken; readonly suppressAutoplay?: boolean;
       readonly result?: { readonly sanitized: SanitizedDescription; readonly analysis: AnalysisResult } }
   | { readonly type: 'describe'; readonly token: RevisionToken; readonly source: Exclude<InputSource, 'voice'>;
       readonly sanitized: SanitizedDescription; readonly analysis: AnalysisResult }
@@ -155,7 +155,7 @@ export function incidentReducer(state: IncidentState, event: IncidentEvent): Inc
       if (state.screen === event.screen) return state;
       return { ...invalidate(state), screen: event.screen };
     case 'start-recognition':
-      if (!state.visible || state.callStatus !== 'inactive' || state.recognition !== 'idle') return state;
+      if (!state.visible || state.callStatus !== 'inactive' || state.recognition !== 'idle' || state.description?.source==='scenario') return state;
       return { ...invalidate(state), recognition: 'listening', screen: 'listening' };
     case 'stop-recognition':
       return isCurrentRecognition(state, event.token) && state.recognition === 'listening'
@@ -169,7 +169,7 @@ export function incidentReducer(state: IncidentState, event: IncidentEvent): Inc
         return { ...invalidate(state), screen: 'input' };
       }
       const next = acceptDescription(state, result.sanitized, result.analysis, 'voice');
-      return { ...next, audioIntent: { kind: 'playlist', origin: 'post-capture' } };
+      return event.suppressAutoplay ? next : { ...next, audioIntent: { kind: 'playlist', origin: 'post-capture' } };
     }
     case 'describe': {
       if (!sameRevision(state, event.token)) return state;

@@ -55,7 +55,8 @@ export function App() {
     // An ignored/no-op event must not cancel a live browser operation or
     // clear continuation ownership while the reducer still considers it valid.
     if(next===current)return;
-    if(['reset','navigate','emergency','set-call-status','visibility','external-handoff','describe'].includes(event.type)){
+    if(['reset','navigate','emergency','set-call-status','visibility','external-handoff','describe'].includes(event.type) ||
+       (event.type!=='recognition-ended' && current.recognition!=='idle' && next.recognitionGeneration!==current.recognitionGeneration)){
       captureRef.current?.cancel();
       captureToken.current=null;
       setVoicePreview(emptyDraft());
@@ -113,7 +114,7 @@ export function App() {
         if(result.final){
           const analysis=analyze(result.final);
           if(analysis){
-            send({type:'recognition-ended',token,result:{sanitized:result.final,analysis}});
+            send({type:'recognition-ended',token,result:{sanitized:result.final,analysis},suppressAutoplay:!result.nativeEnded});
           }else send({type:'recognition-ended',token});
         }else{
           send({type:'recognition-ended',token});
@@ -145,6 +146,11 @@ export function App() {
   }
   function mic(continuation=false){
     const current=stateRef.current;
+    if(current.description?.source==='scenario'){
+      reset();
+      setNotice('काल्पनिक उदाहरण साफ़ किया गया। अपने नए मामले के लिए कॉल की स्थिति चुनें, फिर बोलिए।');
+      gate.current?.focus();return;
+    }
     if(current.callStatus!=='inactive'||!current.visible||document.visibilityState!=='visible'){
       setNotice('पहले बताइए कि संदिग्ध कॉल अभी चालू है या नहीं। आवाज़ बंद है।');
       gate.current?.focus();return;

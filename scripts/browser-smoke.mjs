@@ -418,6 +418,29 @@ try{
   assert.equal(await evaluate('document.querySelectorAll("audio,video").length'),0);
 
 
+  // Audit: emergency dismissal can occur while capture is running. It
+  // must abort the actual adapter before returning to a non-listening screen.
+  await reset();await click('नहीं / कॉल काट दी');await click('पैसे भेज दिए या खाते से कटे?');
+  await click('लिखकर बताइए');await click('बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"','Emergency capture setup failed');
+  const dismissAborts=await evaluate('window.__rukoSpeechAborts');
+  await click('आपातकालीन मदद का अनुरोध बंद करें');
+  await expectPage('document.querySelector("main").dataset.screen!=="listening"&&window.__rukoSpeechAborts>'+dismissAborts,'Emergency dismissal left native recognition active');
+  await reset();
+  // Audit: entering the editor of a fictional example, then choosing voice,
+  // starts a separate real incident only after a new call-status confirmation.
+  await click('उदाहरण / स्थिति चुनें');await clickSelector('[data-example-id="arrest"]');
+  await click('विवरण सुधारें');await click('नहीं / कॉल काट दी');
+  const exampleStarts=await evaluate('window.__rukoSpeechStarts||0');
+  await click('बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="home"&&document.querySelector(".gate button:nth-child(3)").getAttribute("aria-pressed")==="true"&&!document.querySelector("[data-example], [data-transcript]")','Fictional example was not isolated from real voice input');
+  assert.equal(await evaluate('window.__rukoSpeechStarts||0'),exampleStarts,'Fictional incident opened microphone without a fresh gate');
+  await click('नहीं / कॉल काट दी');await click('बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"','Fresh real capture unavailable');
+  await evaluate('window.__rukoEmit("Bank KYC reminder",true)');
+  await expectPage('document.querySelector("[data-verdict]")?.dataset.verdict==="UNCLEAR"&&!document.querySelector("[data-urgent]")','Fictional data contaminated new voice case');
+  await reset();
+
   // A user-initiated link click cancels capture synchronously. Prevent the
   // native navigation in this isolated test; no live external request.
   await reset();await click('नहीं / कॉल काट दी');await click('बोलिए');

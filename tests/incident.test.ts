@@ -206,3 +206,24 @@ describe('security remediation: incident identity',()=>{
     expect(incidentGuidance(fresh).harm.modules).toEqual([]);
   });
 });
+
+
+describe('Phase 2 security audit state boundaries',()=>{
+  it('forced abort completion cannot authorize automatic audio',()=>{
+    const recording=reduce(inactive(),{type:'start-recognition'});
+    const result=reduce(recording,{type:'recognition-ended',token:recognitionToken(recording),result:{sanitized,analysis:lossAnalysis},suppressAutoplay:true});
+    expect(incidentGuidance(result).harm.modules).toEqual(['LOSS']);
+    expect(incidentAudioPlan(result)).toEqual([]);
+    expect(incidentAudioPlan(reduce(result,{type:'replay'}))).toEqual(['route_loss']);
+  });
+  it('a fictional description cannot become a real voice incident without reset',()=>{
+    const example=reduce(inactive(),{type:'describe',token:revisionToken(inactive()),source:'scenario',sanitized,analysis:lossAnalysis});
+    const edited=reduce(reduce(example,{type:'navigate',screen:'input'}),{type:'set-call-status',status:'inactive'});
+    expect(reduce(edited,{type:'start-recognition'})).toBe(edited);
+    const fresh=reduce(reduce(edited,{type:'reset'}),{type:'set-call-status',status:'inactive'});
+    const recording=reduce(fresh,{type:'start-recognition'});
+    const real=reduce(recording,{type:'recognition-ended',token:recognitionToken(recording),result:{sanitized,analysis:safeAnalysis}});
+    expect(incidentGuidance(real).harm.modules).toEqual([]);
+    expect(real.description?.source).toBe('voice');
+  });
+});

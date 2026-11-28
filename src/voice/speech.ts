@@ -33,6 +33,7 @@ export interface SpeechEnd {
   readonly provisional: SanitizedDescription | null;
   readonly secondsLeft: number;
   readonly canContinue: boolean;
+  readonly nativeEnded: boolean;
   readonly reason: SpeechFailure | 'ended' | 'limit';
 }
 export interface SpeechCallbacks {
@@ -77,6 +78,9 @@ export class SpeechCapture {
   private finals = new Map<number, SanitizedDescription>();
   private interim = new Map<number, SanitizedDescription>();
   private interimContext = new Map<number, MaskKind>();
+  private finalPending = new Map<number, MaskKind | null>();
+  private interimPending = new Map<number, MaskKind | null>();
+  private committedPending: MaskKind | null = null;
   private committed: SanitizedDescription = BLANK;
   private elapsedMs = 0;
   private startedAt = 0;
@@ -118,12 +122,15 @@ export class SpeechCapture {
     return { final, provisional, hasInterim: this.interim.size > 0 };
   }
   private pendingBefore(index: number): MaskKind | null {
-    let assembled = this.committed;
-    for (let i = 0; i < index; i++) {
-      const segment = this.finals.get(i) ?? this.interim.get(i);
-      if (segment) assembled = appendSanitized(assembled, segment);
+    // Retain only category metadata, including across long runs of masks.
+    // Re-deriving from the displayed placeholder text loses the bounded
+    // look-behind once multiple fragments have been redacted.
+    let pending=this.committedPending;
+    for(let i=0;i<index;i++){
+      if(this.finalPending.has(i))pending=this.finalPending.get(i)??null;
+      else if(this.interimPending.has(i))pending=this.interimPending.get(i)??null;
     }
-    return sanitizeSegment(assembled.text, { previous: assembled }).pending;
+    return pending;
   }
   private emitUpdate() {
     const merged = this.merged();
@@ -144,11 +151,14 @@ export class SpeechCapture {
     if (this.active) return 'failed';
     if (!continuation) {
       this.committed = BLANK;
+      this.committedPending = null;
       this.elapsedMs = 0;
     } else if (!this.canContinue) return 'failed';
     this.finals.clear();
     this.interim.clear();
     this.interimContext.clear();
+    this.finalPending.clear();
+    this.interimPending.clear();
     this.reason = 'ended';
     this.stopping = false;
     const epoch = ++this.generation;
@@ -169,10 +179,13 @@ export class SpeechCapture {
           const sanitized = sanitizeSegment(transcript, { streaming: !item.isFinal, pending });
           if (item.isFinal) {
             this.finals.set(i, sanitized.description);
+            this.finalPending.set(i,sanitized.pending);
+            this.interimPending.delete(i);
             this.interim.delete(i);
             this.interimContext.delete(i);
           } else {
             this.interim.set(i, sanitized.description);
+            this.interimPending.set(i,sanitized.pending);
             if (sanitized.pending) this.interimContext.set(i, sanitized.pending);
           }
         }
@@ -181,6 +194,7 @@ export class SpeechCapture {
           if (index >= event.results.length) {
             this.interim.delete(index);
             this.interimContext.delete(index);
+            this.interimPending.delete(index);
           }
         }
         this.emitUpdate();
@@ -205,7 +219,9 @@ export class SpeechCapture {
       this.timer = this.scheduler.timeout(() => {
         if (epoch !== this.generation || this.current !== instance) return;
         this.reason = 'limit';
-        this.stop();
+        // Hard deadline: no additional capture grace period. Retain only
+        // finalized segments and force abort before notifying UI.
+        this.complete(epoch);
       }, this.remainingMs);
       this.scheduleTick(epoch);
       this.emitUpdate();
@@ -226,7 +242,11 @@ export class SpeechCapture {
     if (epoch !== this.generation || this.current !== instance) return;
     // Bound a missing 'end'; preserve only committed finals, not pending interim.
     this.clearTimers();
-    this.timer = this.scheduler.timeout(() => this.complete(epoch), 1600);
+    const remaining=this.remainingMs;
+    this.timer = this.scheduler.timeout(() => {
+      if(this.remainingMs===0)this.reason='limit';
+      this.complete(epoch);
+    }, Math.min(1600,remaining));
   }
   private complete(epoch: number, browserEnded = false) {
     if (epoch !== this.generation || !this.current) return;
@@ -236,6 +256,7 @@ export class SpeechCapture {
     this.elapsedMs = Math.min(BUDGET_MS, this.elapsedMs + Math.max(0, this.scheduler.now() - this.startedAt));
     const merged = this.merged();
     this.committed = merged.final;
+    for(const index of [...this.finalPending.keys()].sort((a,b)=>a-b))this.committedPending=this.finalPending.get(index)??null;
     const reason = this.reason;
     ++this.generation;
     instance.onresult = null; instance.onerror = null; instance.onend = null;
@@ -247,11 +268,14 @@ export class SpeechCapture {
     this.finals.clear();
     this.interim.clear();
     this.interimContext.clear();
+    this.finalPending.clear();
+    this.interimPending.clear();
     this.callbacks.end({
       final: merged.final.text.trim() ? merged.final : null,
       provisional: merged.hasInterim && merged.provisional.text.trim() ? merged.provisional : null,
       secondsLeft: Math.ceil(this.remainingMs / 1000),
       canContinue: this.canContinue,
+      nativeEnded: browserEnded,
       reason,
     });
   }
@@ -266,6 +290,7 @@ export class SpeechCapture {
       try { instance.abort(); } catch { /* already stopped */ }
     }
     this.finals.clear(); this.interim.clear(); this.interimContext.clear();
+    this.finalPending.clear(); this.interimPending.clear(); this.committedPending=null;
     this.committed = BLANK;
     this.elapsedMs = 0;
     this.reason = 'aborted';
