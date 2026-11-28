@@ -53,3 +53,10 @@ describe('audit typed fragment boundary',()=>{
     }
   });
 });
+
+it('full typed replacement masks mixed codes after an earlier redaction',()=>{
+  const prior=editDraft('CVV: 1.2.3',emptyDraft());
+  const next=editDraft('Bank OTP AB12CD',prior);
+  expect(next.text).toBe('Bank OTP '+MASK);
+  expect(next.masks.map(m=>m.kind)).toEqual(['banking-secret']);
+});
