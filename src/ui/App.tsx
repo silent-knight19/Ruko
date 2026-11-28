@@ -48,6 +48,7 @@ export function App() {
   const [voiceSeconds,setVoiceSeconds]=useState(30);
   const [canContinue,setCanContinue]=useState(false);
   const [audioStatus,setAudioStatus]=useState<AudioStatus>('idle');
+  const [aiPanelEpoch,setAiPanelEpoch]=useState(0);
   const audioRef=useRef<KokoroPlayback|null>(null);
   const captureRef=useRef<SpeechCapture|null>(null);
   const captureToken=useRef<OperationToken|null>(null);
@@ -86,6 +87,8 @@ export function App() {
   const input=useRef<HTMLTextAreaElement>(null);
   const viewTitle=useRef<HTMLHeadingElement>(null);
   const focusView=useRef(false);
+  const moreMenu=useRef<HTMLDetailsElement>(null);
+  const resultGate=useRef<HTMLDetailsElement>(null);
   const guidance=incidentGuidance(state);
   const isResult=state.screen==='review-result'||state.screen==='action'||state.screen==='clarification';
   const isExample=state.description?.source==='scenario';
@@ -170,9 +173,11 @@ export function App() {
     if(next===currentView)return;
     // View changes cancel media synchronously without discarding incident facts or draft.
     send({type:'external-handoff'});
+    if(moreMenu.current)moreMenu.current.open=false;
     focusView.current=true;setView(next);
   }
   function reset(){
+    if(moreMenu.current)moreMenu.current.open=false;
     setView('case');send({type:'reset'});setDraft(emptyDraft());setNotice('');setShowFallback(false);setEditingExample(false);
   }
   function mic(continuation=false){
@@ -184,6 +189,7 @@ export function App() {
     }
     if(current.callStatus!=='inactive'||!current.visible||document.visibilityState!=='visible'){
       setNotice('पहले बताइए कि संदिग्ध कॉल अभी चालू है या नहीं। आवाज़ बंद है।');
+      if(resultGate.current)resultGate.current.open=true;
       gate.current?.focus();return;
     }
     const failure=speechAvailability(window.isSecureContext, browserRecognitionFactory(window));
@@ -249,10 +255,38 @@ export function App() {
       <legend>क्या संदिग्ध कॉल अभी चालू है?</legend>
       <div className="choices">{CALL_OPTIONS.map(([status,label])=><button type="button" key={status} aria-pressed={state.callStatus===status}
         onClick={()=>{send({type:'set-call-status',status});setNotice('');}}>{label}</button>)}</div>
-      <p id="gate-help">{entryView?'अगर कॉल चालू है, पहले काटिए। अगर सिर्फ मैसेज आया है, ‘नहीं / कॉल काट दी’ चुनें।':state.callStatus==='inactive'?'कॉल की स्थिति बदले तो यहाँ बताइए।':'पहले संदिग्ध कॉल काटिए।'}</p>
-      {state.callStatus!=='inactive'?<p className="warning gate-state"><Icon name="lock"/>आवाज़ बंद है। लिखकर मदद ले सकते हैं।</p>:<p className="gate-state ready"><Icon name="check"/>कॉल बंद होने की पुष्टि हो गई।</p>}
+      <p id="gate-help">{state.callStatus==='inactive'?'कॉल बंद है।': 'कॉल चालू है तो पहले काटिए। सिर्फ मैसेज आया है तो ‘नहीं’ चुनें।'}</p>
     </fieldset>
   );
+  const reviewControls=state.description?(<details key={state.sessionId+':'+state.revision} className="panel review-panel" open={!state.description.confirmed}><summary id="review-title">{state.description.confirmed?'अपना विवरण देखें या सुधारें':'क्या मैंने सही समझा?'}</summary>
+        <p className="transcript" data-transcript>{state.description.sanitized.text}</p>
+        {state.description.sanitized.masks.length>0&&<p>गोपनीय जानकारी छिपाने की कोशिश की गई है। उसे फिर से न लिखें।</p>}
+        {!state.description.confirmed&&<button type="button" className="primary"
+          onClick={()=>send({type:'confirm-description',token:revisionToken(state)})}><Icon name="check"/>हाँ, सही है</button>}
+        <button type="button" className="secondary" onClick={()=>openInput(true)}>विवरण सुधारें</button>
+        {state.description.source==='voice'&&<>
+          {canContinue&&<button type="button" className="primary secondary" onClick={()=>mic(true)}>और बोलिए</button>}
+        </>}
+        <details className="retry-options"><summary>फिर से बताएं</summary>
+          {state.description.source==='voice'&&<button type="button" className="secondary" onClick={()=>mic(false)}>दोबारा बोलिए</button>}
+          <button type="button" className="secondary" onClick={()=>openInput()}>दोबारा लिखिए</button>
+        </details>
+        {!isExample&&<p>नुकसान के पुराने जवाब बने रहेंगे। अलग मामले के लिए नया मामला चुनें।</p>}
+      </details>):null;
+  const audioControls=showAudio?(<section className="audio-panel compact-audio" aria-label="आवाज़ में सलाह">
+      <button type="button" className="secondary" disabled={!audioAllowed} aria-describedby="audio-status"
+        onClick={()=>send({type:'replay'})}><Icon name="sound"/>{kokoroAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
+      {audioBusy&&<button type="button" className="secondary" onClick={()=>send({type:'stop-audio'})}>सलाह बंद करें</button>}
+      <p id="audio-status" role="status">{!kokoroAssetsReady?'आवाज़ उपलब्ध नहीं है। लिखी सलाह पढ़ें।':
+        !audioAllowed?'कॉल काटकर पुष्टि करें और माइक बंद होने पर सलाह सुनें।':
+        audioStatus==='failed'?'आवाज़ नहीं चल सकी। फिर सुनिए या लिखी सलाह पढ़ें।':
+        audioStatus==='loading'?'हिंदी आवाज़ तैयार हो रही है।':audioStatus==='playing'?'हिंदी सलाह चल रही है।':''}</p>
+      {audioPreview.length>0&&<details><summary>सलाह के शब्द और अन्य आवाज़ विकल्प</summary>
+        {audioPreview.map(clip=><p key={clip}>{AUDIO_COPY[clip]}</p>)}
+        {guidance.harm.modules.length>0&&audioPreview.map(clip=><button type="button" className="secondary" key={clip}
+          disabled={!audioAllowed} onClick={()=>send({type:'replay',clip})}>सुनिए: {URGENT_AUDIO_LABEL[clip]??AUDIO_COPY[clip]}</button>)}
+      </details>}
+    </section>):null;
   return <main className="shell" aria-labelledby="ruko-title" data-app="ruko" data-screen={state.screen} data-view={currentView}
     onClickCapture={event=>{
       // Existing official links remain user-initiated. Before an external
@@ -268,7 +302,7 @@ export function App() {
       <div className="brand-identity"><span className="brand-mark"><Icon name="shield"/></span>
         <div><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">Ruko</span></h1><p className="brand-subtitle">सावधानी पहले</p></div>
       </div>
-      <div className="brand-language"><VoiceBars/><span>हिंदी में मदद</span></div>
+
     </header>
     <button type="button" className="emergency primary" onClick={()=>{
       if(isExample)reset();
@@ -276,37 +310,26 @@ export function App() {
     }}>
       <Icon name="alert"/>पैसे भेज दिए या खाते से कटे?<Icon name="arrow"/>
     </button></div>
-    <nav className="main-nav" aria-label="मुख्य नेविगेशन">
-      {NAV.map(item=><button type="button" key={item.view} data-nav={item.view}
-        aria-current={(currentView==='questions'?'case':currentView)===item.view?'page':undefined}
-        onClick={()=>changeView(item.view)}><Icon name={item.icon}/>{item.label}</button>)}
-    </nav>
+
     <p role="status" className="status" aria-live="polite">{notice}</p>
     <div className="view-heading"><h2 ref={viewTitle} tabIndex={-1}>{currentView==='examples'?'काल्पनिक उदाहरण':currentView==='report'?'रिपोर्ट और सहायता':currentView==='family'?'परिवार से मदद':currentView==='privacy'?'आपकी गोपनीयता':onQuestions?'कुछ जरूरी बातें':state.screen==='listening'?'आप बोल रहे हैं':isResult?'आपका आकलन':'संदिग्ध कॉल या मैसेज?'}</h2>
       {currentView!=='case'&&<button type="button" className="quiet back-link" onClick={()=>changeView('case')}>जाँच पर वापस</button>}
     </div>
-    {onCase&&state.screen==='home'&&<p className="screen-title">कॉल या मैसेज में क्या कहा गया, बताइए।</p>}
+
     <Urgent guidance={guidance} example={isExample}/>
+    {guidance.harm.modules.length>0&&audioControls}
     {isExample&&<p className="panel example-banner" data-example>यह एक काल्पनिक उदाहरण है, आपका असली मामला नहीं।</p>}
-    {isResult&&(onCase||onQuestions)&&<nav className="result-nav" aria-label="आकलन के भाग">
-      <button type="button" data-result-view="assessment" aria-current={onCase?'page':undefined} onClick={()=>changeView('case')}>आकलन</button>
-      <button type="button" data-result-view="questions" aria-current={onQuestions?'page':undefined} onClick={()=>changeView('questions')}>जरूरी सवाल</button>
-      <button type="button" data-result-view="actions" onClick={()=>changeView('report')}>रिपोर्ट</button>
-    </nav>}
     {onCase&&!isResult?<div className={'workspace'+(!guidance.harm.modules.length&&state.screen==='home'?' workspace-split':'')}>
       {state.screen==='home'&&!guidance.harm.modules.length&&<section className="panel home-safety">
-        <p className="section-kicker"><Icon name="shield"/> आपकी सुरक्षा</p>
-        <h2>संदेह है? पहले रुकिए।</h2><Baseline/>
+        <h2>पहले रुकिए।</h2><Baseline/>
       </section>}
       <div className="interaction">
     {callGate}
 
     {!isResult&&<section className="panel voice-panel" aria-label="विवरण देने के तरीके">
-      <p className="section-kicker"><Icon name="mic"/> अपने शब्दों में</p>
       {state.screen!=='listening'&&<h2>{state.screen==='input'?'आपका विवरण':'क्या हुआ था?'}</h2>}
-      <p id="voice-status" className="voice-status">{state.screen==='listening'?'सुन रहे हैं। आप जब चाहें रोक सकते हैं।':
-        'ब्राउज़र आवाज़ पहचान के लिए इंटरनेट सेवा उपयोग कर सकता है। माइक उपलब्ध न हो तो लिखें या उदाहरण चुनें।'}</p>
-      <p className="privacy-callout" id="privacy"><Icon name="lock"/>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें।{state.screen==='listening'&&' आवाज़ पहचानने के लिए आपका ब्राउज़र इसे ऑनलाइन सेवा को भेज सकता है।'}</p>
+      <p id="voice-status" className="voice-status">{state.screen==='listening'?'सुन रहे हैं।': 'आवाज़ पहचान के लिए ब्राउज़र ऑनलाइन सेवा इस्तेमाल कर सकता है।'}</p>
+      <p className="privacy-callout" id="privacy"><Icon name="lock"/>OTP, PIN, कार्ड या आधार नंबर न बताएं।{state.screen==='listening'&&' ब्राउज़र आवाज़ ऑनलाइन भेज सकता है।'}</p>
       {state.screen!=='listening'&&<div className="entry-actions">
         <button type="button" className="primary mic" aria-describedby="voice-status privacy" onClick={()=>mic()}><Icon name="mic"/>बोलिए<VoiceBars/></button>
         {state.screen!=='input'&&<button type="button" className="secondary write-action" onClick={()=>openInput()}><Icon name="write"/>लिखकर बताइए</button>}
@@ -317,13 +340,13 @@ export function App() {
         <p data-voice-timer>बाकी समय: {voiceSeconds} सेकंड (कुल सीमा 30 सेकंड)</p>
         <progress className="voice-progress" aria-label="बोलने का बाकी समय" max={30} value={Math.max(0,Math.min(30,voiceSeconds))}/>
         <p className="transcript" data-voice-interim aria-live="off">{voicePreview.text||'आपकी आवाज़ के शब्द यहाँ दिखेंगे।'}</p>
-        <p>यह अभी जाँचा हुआ अंतिम विवरण नहीं है। गोपनीय संख्या छिपाने की कोशिश की जाती है।</p>
+        <p>यह अभी अंतिम विवरण नहीं है।</p>
         <button type="button" className="primary" disabled={state.recognition==='stopping'} onClick={stopMic}>बात पूरी हुई</button>
         <button type="button" className="secondary" onClick={cancelMic}>रद्द करें</button>
       </div>}
       {state.screen==='input'&&<form onSubmit={submit}>
         {editingExample&&<p>आप काल्पनिक उदाहरण सुधार रहे हैं, नया असली मामला नहीं।</p>}
-        {!editingExample&&state.description&&<p>इसी मामले में पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए “नया मामला / सब साफ़ करें” चुनें।</p>}
+        {!editingExample&&state.description&&<p>नुकसान के पुराने जवाब बने रहेंगे। अलग मामले के लिए नया मामला चुनें।</p>}
         <label htmlFor="description">क्या कहा गया था? अपने शब्दों में लिखिए।</label>
         <textarea ref={input} id="description" name="description" rows={5} value={draft.text} maxLength={4000}
           autoComplete="off" spellCheck={false} aria-describedby="privacy"
@@ -340,28 +363,17 @@ export function App() {
     {isResult&&(onQuestions||onCase&&priorityQuestions)&&<div id="incident-questions">
       <Questions key={state.sessionId+':'+state.revision+':'+(onQuestions?'all':'priority')} state={state} guidance={guidance} dispatch={send} priorityOnly={!onQuestions}/>
     </div>}
-    {onCase&&isResult&&state.description&&<div className={'assessment-grid'+(!guidance.harm.modules.length?' assessment-grid-split':'')}>
-      <section className="panel review-panel" aria-labelledby="review-title"><p className="section-kicker"><Icon name="write"/> विवरण की जाँच</p><h2 id="review-title">क्या मैंने सही समझा?</h2>
-        <p className="transcript" data-transcript>{state.description.sanitized.text}</p>
-        {state.description.sanitized.masks.length>0&&<p>गोपनीय जानकारी छिपाने की कोशिश की गई है। उसे फिर से न लिखें।</p>}
-        {!state.description.confirmed&&<button type="button" className="primary secondary"
-          onClick={()=>send({type:'confirm-description',token:revisionToken(state)})}><Icon name="check"/>हाँ, सही है</button>}
-        <button type="button" className="secondary" onClick={()=>openInput(true)}>विवरण सुधारें</button>
-        {state.description.source==='voice'&&<>
-          {canContinue&&<button type="button" className="primary secondary" onClick={()=>mic(true)}>और बोलिए</button>}
-          <button type="button" className="secondary" onClick={()=>mic(false)}>दोबारा बोलिए</button>
-        </>}
-        <button type="button" className="quiet" onClick={()=>openInput()}>दोबारा लिखिए</button>
-        {!isExample&&<p>इसी मामले का विवरण सुधारने या दोबारा लिखने पर पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए नीचे “नया मामला / सब साफ़ करें” चुनें।</p>}
-      </section>
-      {!guidance.harm.modules.length&&<Prevention guidance={guidance}/>}
+    {onCase&&isResult&&state.description&&<div className="assessment-grid">
+      {!guidance.harm.modules.length&&<><Prevention guidance={guidance}/>{audioControls}</>}
+      {!state.description.confirmed&&reviewControls}
     </div>}
+    {!guidance.harm.modules.length&&!(onCase&&isResult&&state.description)&&audioControls}
     {onCase&&isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
-    {onCase&&isResult&&canUseContext(state)&&<ContextAssist key={state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
     {onCase&&isResult&&<div className="next-steps">
-      <button type="button" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>
-      <button type="button" className="secondary" onClick={()=>changeView('report')}>रिपोर्ट करने के विकल्प<Icon name="arrow"/></button>
+      <button type="button" data-result-view="questions" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>
+      {guidance.harm.modules.length===0&&state.description?.analysis.risk!=='UNCLEAR'&&<button type="button" className="secondary" onClick={()=>changeView('report')}>रिपोर्ट करने के विकल्प<Icon name="arrow"/></button>}
     </div>}
+
     {currentView==='examples'&&<section className="panel scenario-panel" data-scenarios>
       <p className="section-kicker"><Icon name="info"/> अभ्यास करें</p>
       <p>ये काल्पनिक स्थितियाँ हैं। उदाहरण चुनने से पिछला मामला साफ़ होगा।</p>
@@ -376,29 +388,22 @@ export function App() {
     {currentView==='family'&&<FamilyPreview key={state.sessionId} expanded example={isExample} trustedDevice={guidance.harm.modules.includes('DEVICE')||guidance.harm.modules.includes('FORWARD')}/>}
     {currentView==='privacy'&&<section className="panel privacy-footer"><p>{PRIVACY}</p><p>{DISCLAIMER}</p><p>तत्काल शारीरिक खतरे में स्थानीय आपातकालीन मदद लें।</p></section>}
     {state.emergency&&<button type="button" className="quiet" onClick={()=>send({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
-    {onCase&&state.screen==='home'&&<div className="home-shortcuts">
-      <button type="button" className="secondary" onClick={()=>changeView('examples')}>उदाहरण / स्थिति चुनें<Icon name="arrow"/></button>
-    </div>}
-    {!entryView&&(showAudio?<div className="context-gate">{callGate}</div>:
-      <details className="context-gate optional-gate"><summary>कॉल की स्थिति बदलें · {state.callStatus==='inactive'?'कॉल बंद':state.callStatus==='active'?'कॉल चालू':'पता नहीं'}</summary>{callGate}</details>)}
-    {showAudio&&<section className="panel audio-panel compact-audio" aria-label="Kokoro की हिंदी सलाह"><p className="section-kicker"><Icon name="sound"/> आवाज़ में सलाह</p>
-      <button type="button" className="primary" disabled={!audioAllowed} aria-describedby="audio-status"
-        onClick={()=>send({type:'replay'})}><Icon name="sound"/>{kokoroAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
-      {audioBusy&&<button type="button" className="secondary" onClick={()=>send({type:'stop-audio'})}>सलाह बंद करें</button>}
-      <p id="audio-status" role="status">{!kokoroAssetsReady?'स्थानीय Kokoro मॉडल अभी तैयार नहीं है। ऊपर लिखी सलाह पढ़ें।':
-        !audioAllowed?'कॉल काटकर पुष्टि करें और माइक बंद होने पर सलाह सुनें।':
-        audioStatus==='failed'?'आवाज़ नहीं चल सकी। फिर सुनिए या लिखी सलाह पढ़ें।':
-        audioStatus==='loading'?'हिंदी आवाज़ तैयार हो रही है।':audioStatus==='playing'?'हिंदी सलाह चल रही है।':'आप लिखी सलाह भी पढ़ सकते हैं।'}</p>
-      {audioPreview.length>0&&<details><summary>सलाह के शब्द पढ़ें</summary>
-        {audioPreview.map(clip=><p key={clip}>{AUDIO_COPY[clip]}</p>)}</details>}
-      {guidance.harm.modules.length>0&&audioPreview.map(clip=><button type="button" className="secondary" key={clip}
-        disabled={!audioAllowed} onClick={()=>send({type:'replay',clip})}>सुनिए: {URGENT_AUDIO_LABEL[clip]??AUDIO_COPY[clip]}</button>)}
-    </section>}
+    {!entryView&&(state.callStatus!=='inactive'||!onCase)&&<details ref={resultGate} className="context-gate optional-gate" key={currentView+':'+state.sessionId}><summary>कॉल की स्थिति बदलें · {state.callStatus==='inactive'?'कॉल बंद':state.callStatus==='active'?'कॉल चालू':'पता नहीं'}</summary>{callGate}</details>}
+
 
     <div className="utility-footer">
-      <button type="button" className="quiet reset-button" onClick={reset}><Icon name="reset"/>नया मामला / सब साफ़ करें</button>
-      <button type="button" className="quiet" data-nav-utility="privacy" aria-current={currentView==='privacy'?'page':undefined} onClick={()=>changeView('privacy')}><Icon name="lock"/>गोपनीयता और सीमाएँ</button>
+      {isResult&&<button type="button" className="quiet reset-button" onClick={reset}><Icon name="reset"/>नया मामला / सब साफ़ करें</button>}
+      <details ref={moreMenu} className="more-menu" onToggle={event=>{if(!event.currentTarget.open){const ai=event.currentTarget.querySelector<HTMLDetailsElement>('.experimental-ai');if(ai)ai.open=false;}}}><summary>और मदद व विकल्प</summary>
+        {onCase&&isResult&&state.description?.confirmed&&reviewControls}
+        {!entryView&&onCase&&state.callStatus==='inactive'&&<details ref={resultGate} className="context-gate optional-gate" key={currentView+':'+state.sessionId}><summary>कॉल की स्थिति बदलें · {state.callStatus==='inactive'?'कॉल बंद':state.callStatus==='active'?'कॉल चालू':'पता नहीं'}</summary>{callGate}</details>}
+        {onCase&&isResult&&canUseContext(state)&&<details key={state.sessionId+':'+state.revision} className="panel experimental-ai" onToggle={event=>{if(!event.currentTarget.open){contextOwner.current.invalidate();setAiPanelEpoch(v=>v+1);}}}><summary>अतिरिक्त AI परीक्षण (काल्पनिक)</summary><ContextAssist key={state.sessionId+':'+state.revision+':'+aiPanelEpoch} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/></details>}
+        {!isResult&&<button type="button" className="quiet reset-button" onClick={reset}><Icon name="reset"/>नया मामला / सब साफ़ करें</button>}
+        <nav className="main-nav" aria-label="अन्य मदद">{NAV.map(item=><button type="button" key={item.view} data-nav={item.view}
+          aria-current={(currentView==='questions'?'case':currentView)===item.view?'page':undefined}
+          onClick={()=>changeView(item.view)}><Icon name={item.icon}/>{item.label}</button>)}</nav>
+        <button type="button" className="quiet" data-nav-utility="privacy" aria-current={currentView==='privacy'?'page':undefined} onClick={()=>changeView('privacy')}><Icon name="lock"/>गोपनीयता और सीमाएँ</button>
+      </details>
     </div>
-    <footer className="app-footer"><p>{DISCLAIMER}</p></footer>
+    <footer className="app-footer"><p>यह सावधानी की सलाह है, पक्का फैसला नहीं।</p></footer>
   </main>;
 }

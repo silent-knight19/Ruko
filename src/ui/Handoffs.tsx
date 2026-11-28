@@ -37,9 +37,9 @@ function CopyButton({id}:{id:CopyId}){
     <p className="status" data-copy-status={id} role="status">{status==='copied'?'कॉपी हो गया।':
       status==='failed'?'कॉपी नहीं हो सका। ऊपर लिखा पाठ चुनकर खुद कॉपी करें।':''}</p></>;
 }
-function PhoneHandoff(){return <div><OfficialLink destination="call"/><p>फोन नंबर: <strong>1930</strong></p><CopyButton id="number"/></div>;}
+function PhoneHandoff(){return <div><OfficialLink destination="call"/><details><summary>नंबर देखें या कॉपी करें</summary><p>फोन नंबर: <strong>1930</strong></p><CopyButton id="number"/></details></div>;}
 function PortalHandoff(){return <><OfficialLink destination="ncrp"/><p>cybercrime.gov.in</p></>;}
-function ScriptHandoff(){return <div><p data-report-script>{REPORT_SCRIPT}</p><p>यह केवल नमूना है। सही समय, राशि और जानकारी अधिकारी को अलग से दें। यहाँ असली जानकारी न लिखें।</p><CopyButton id="script"/></div>;}
+function ScriptHandoff(){return <details><summary>रिपोर्ट में क्या कहें?</summary><p data-report-script>{REPORT_SCRIPT}</p><p>सिर्फ नमूना। असली जानकारी अधिकारी को दें, यहाँ न लिखें।</p><CopyButton id="script"/></details>;}
 function ChakshuHandoff(){return <div><OfficialLink destination="chakshu"/><p>अगर पेज नहीं खुलता, मुख्य पेज पर चक्षु चुनें।</p><OfficialLink destination="sanchar"/><p>खुद खोली गई आधिकारिक साइट पर ही अपना सत्यापन करें। OTP किसी कॉल करने वाले या Ruko को न बताएं।</p></div>;}
 export function ActionList({ids}:{ids:readonly ActionId[]}){
   const separateCall=ids.includes('call-1930'),separatePortal=ids.includes('ncrp');
@@ -56,13 +56,13 @@ export function FamilyPreview({trustedDevice=false,example=false,expanded=false}
   const content=<><p className="family-message" data-family-preview>{FAMILY_MESSAGE}</p>
     {example&&<p>यह काल्पनिक उदाहरण है। इसे असली मामला समझकर न भेजें।</p>}
     {trustedDevice&&<p>अगर फोन पर किसी और का नियंत्रण है, भरोसेमंद दूसरे फोन से मदद लें।</p>}
-    <p>WhatsApp में आप खुद भरोसेमंद व्यक्ति चुनें और चाहें तो संदेश भेजें। Ruko अपने आप कोई संदेश नहीं भेजता।</p>
+    <p>WhatsApp में भरोसेमंद व्यक्ति चुनकर खुद भेजें। Ruko संदेश नहीं भेजता।</p>
     <div className="family-actions"><OfficialLink destination="family"/><div><CopyButton id="family"/></div></div></>;
   return expanded?<section className="panel support-panel" aria-labelledby="family-title"><h2 id="family-title"><Icon name="family"/> परिवार को बताइए</h2><p>भेजने से पहले संदेश पढ़ें।</p>{content}</section>:
     <details className="panel support-panel"><summary><Icon name="family"/>परिवार को बताइए</summary>{content}</details>;
 }
 export function GeneralReporting({expanded=false}:{expanded?:boolean}={}){
-  const content=<><p>यह सामान्य जानकारी है, किसी खास कॉल को धोखा बताने का फैसला नहीं। आर्थिक धोखाधड़ी का शक हो तो 1930 और अपने बैंक से तुरंत संपर्क करें।</p>
+  const content=<><p>आर्थिक धोखाधड़ी का शक है? 1930 और अपने बैंक से तुरंत संपर्क करें। यह सामान्य सलाह है।</p>
     <div className="report-destinations"><div className="report-destination"><h3>आर्थिक धोखाधड़ी की मदद</h3><PhoneHandoff/></div>
       <div className="report-destination"><h3>सरकारी साइबर अपराध पोर्टल</h3><PortalHandoff/></div></div></>;
   return expanded?<section className="panel support-panel" aria-labelledby="general-report-title"><h2 id="general-report-title">रिपोर्ट करने की सामान्य जानकारी</h2>{content}</section>:
@@ -77,7 +77,7 @@ export function ReportingEligibilityPanel({guidance,eligibility,dispatch}:{guida
   if(guidance.reporting==='not-applicable')return null;
   return <section className="panel reporting-panel" data-reporting={guidance.reporting} aria-labelledby="reporting-title">
     <h2 id="reporting-title">चक्षु के लिए जरूरी जानकारी</h2>
-    <p>ये जवाब वैकल्पिक हैं। कोई नंबर, हेडर या तारीख यहाँ न लिखें। पैसे या जानकारी का नुकसान हुआ हो तो ऊपर की मदद लें।</p>
+    <p>वैकल्पिक सवाल। यहाँ असली नंबर या तारीख न लिखें। नुकसान हुआ है तो पहले ऊपर की मदद लें।</p>
     {ELIGIBILITY_FIELDS.map(({field,question,yes,no})=><fieldset key={field} data-report-field={field}><legend>{question}</legend>
       <div className="choices">{([[yes,'हाँ'],[no,'नहीं'],['unknown','पता नहीं']] as const).map(([value,label])=>
         <button type="button" key={value} data-report-value={value} aria-pressed={eligibility[field]===value}
