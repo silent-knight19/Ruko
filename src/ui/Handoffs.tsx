@@ -6,7 +6,8 @@ import type { CopyId, Destination } from '../content/handoffs';
 import type { ActionId } from '../content/contracts';
 import type { Guidance } from '../domain/guidance';
 import type { ReportingEligibility } from '../domain/types';
-import type { IncidentEvent } from '../app/incident';
+import type { IncidentEvent,IncidentState } from '../app/incident';
+import { buildHelpReport } from '../content/help-report';
 import { Icon } from './Visuals';
 
 const LINK_LABEL:Record<Destination,string>={
@@ -52,13 +53,42 @@ export function ActionList({ids}:{ids:readonly ActionId[]}){
     </>}
   </li>)}</ul>;
 }
-export function FamilyPreview({trustedDevice=false,example=false,expanded=false}:{trustedDevice?:boolean;example?:boolean;expanded?:boolean}){
-  const content=<><p className="family-message" data-family-preview>{FAMILY_MESSAGE}</p>
+export function FamilyPreview({trustedDevice=false,example=false,expanded=false,state}:{trustedDevice?:boolean;example?:boolean;expanded?:boolean;state?:IncidentState}){
+  const [includeNarrative,setIncludeNarrative]=useState(false);
+  const [status,setStatus]=useState('');
+  const attempt=useRef(0);
+  const report=state&&!example?buildHelpReport(state,includeNarrative):FAMILY_MESSAGE;
+  const detailed=report!==FAMILY_MESSAGE;
+  async function copy(){
+    const token=++attempt.current;setStatus('');
+    try{
+      if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(report);
+      if(attempt.current===token)setStatus('कॉपी हो गया। WhatsApp में भरोसेमंद व्यक्ति चुनें और यह संदेश चिपकाकर भेजें।');
+    }catch{if(attempt.current===token)setStatus('कॉपी नहीं हो सका। ऊपर लिखा पाठ चुनकर खुद कॉपी करें।');}
+  }
+  async function share(){
+    const token=++attempt.current;setStatus('');
+    try{
+      if(!navigator.share)throw Error('Share unavailable');
+      await navigator.share({text:report});
+      if(attempt.current===token)setStatus('साझा करने का विकल्प खोला गया। संदेश भेजा गया या नहीं, Ruko इसकी पुष्टि नहीं करता।');
+    }catch(error){if(attempt.current===token)setStatus(error instanceof Error&&error.name==='AbortError'?'साझा करना रद्द किया गया।':'साझा नहीं कर सके। संदेश कॉपी करके भेजें।');}
+  }
+  const content=<>
     {example&&<p>यह काल्पनिक उदाहरण है। इसे असली मामला समझकर न भेजें।</p>}
-    {trustedDevice&&<p>अगर फोन पर किसी और का नियंत्रण है, भरोसेमंद दूसरे फोन से मदद लें।</p>}
-    <p>WhatsApp में भरोसेमंद व्यक्ति चुनकर खुद भेजें। Ruko संदेश नहीं भेजता।</p>
-    <div className="family-actions"><OfficialLink destination="family"/><div><CopyButton id="family"/></div></div></>;
-  return expanded?<section className="panel support-panel" aria-labelledby="family-title"><h2 id="family-title"><Icon name="family"/> परिवार को बताइए</h2><p>भेजने से पहले संदेश पढ़ें।</p>{content}</section>:
+    {trustedDevice&&<p className="support-warning">अगर फोन पर किसी और का नियंत्रण है, भरोसेमंद दूसरे फोन से मदद लें। इस फोन से जानकारी साझा न करें।</p>}
+    {detailed&&<><p>यह आपके मामले का तैयार संदेश है। इसे पढ़ें और केवल भरोसेमंद व्यक्ति को भेजें। पैसे कटे हैं तो मदद का जवाब आने का इंतजार न करें; पहले बैंक और 1930 से संपर्क करें।</p>
+      {state?.description?.sanitized.text&&<label className="share-option"><input type="checkbox" data-share-narrative checked={includeNarrative} onChange={e=>{attempt.current++;setIncludeNarrative(e.currentTarget.checked);setStatus('');}}/>मेरे बताए शब्द भी शामिल करें (अधिकतम 1200 अक्षर)</label>}
+      {includeNarrative&&<p role="status">कुछ निजी जानकारी छिपाई गई हो सकती है, लेकिन सब छिपने की गारंटी नहीं। संदेश पढ़ें; नाम, पता, नंबर या गोपनीय जानकारी हो तो विकल्प हटाएँ।</p>}
+    </>}
+    {detailed?<pre className="family-message share-report" data-family-preview>{report}</pre>:<p className="family-message" data-family-preview>{report}</p>}
+    <p>{detailed?'संदेश कॉपी करें, WhatsApp में व्यक्ति चुनें और वहाँ चिपकाएँ। नाम और उम्र चाहें तो वहीं जोड़ें।':'WhatsApp में भरोसेमंद व्यक्ति चुनकर खुद भेजें।'} Ruko संदेश नहीं भेजता।</p>
+    <div className="family-actions">{detailed?<><button type="button" className="primary" data-handoff-copy="family" onClick={()=>void copy()}>पूरा संदेश कॉपी करें</button>
+      {typeof navigator!=='undefined'&&typeof navigator.share==='function'&&<button type="button" className="secondary" data-handoff-copy="family-share" onClick={()=>void share()}>संदेश साझा करें</button>}
+      <a className="handoff-link" data-handoff="family" href={HANDOFF.family} target="_blank" rel="noopener noreferrer"><Icon name="family"/>WhatsApp खोलें / कॉपी किया संदेश चिपकाएँ</a>
+      <p className="status" data-copy-status="family" role="status">{status}</p></>:<><OfficialLink destination="family"/><div><CopyButton id="family"/></div></>}</div></>;
+  return expanded?<section className="panel support-panel" aria-labelledby="family-title"><h2 id="family-title"><Icon name="family"/> किसी भरोसेमंद व्यक्ति से मदद लें</h2><p>भेजने से पहले संदेश पढ़ें।</p>{content}</section>:
     <details className="panel support-panel"><summary><Icon name="family"/>परिवार को बताइए</summary>{content}</details>;
 }
 export function GeneralReporting({expanded=false}:{expanded?:boolean}={}){

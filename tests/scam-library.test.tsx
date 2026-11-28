@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FEATURED_GUIDES, SCAM_GUIDES, SCAM_SOURCES, SCAM_LIBRARY_VERSION, getScamGuide, searchScamGuides } from '../src/content/scam-library';
+import { FEATURED_GUIDES, SCAM_GUIDES, SCAM_SOURCES, SCAM_LIBRARY_VERSION, getScamGuide, searchScamGuides, matchScamGuide } from '../src/content/scam-library';
 import { ScamGuideStep } from '../src/ui/Journey';
 describe('versioned local scam library',()=>{
   it('has 28 unique reviewed public topics, three protective actions and official provenance each',()=>{
@@ -37,5 +37,12 @@ describe('versioned local scam library',()=>{
       expect(html).toContain('data-scam-describe');expect(html).toContain('data-scam-urgent');expect(html).toContain('data-scam-back');
       expect(html).not.toMatch(/data-verdict|data-ai-open|data-urgent|data-transcript|<script/);
     }
+  });
+});
+
+describe('conservative narrative topic lookup',()=>{
+  it.each([['They said digital arrest and demanded money','digital-arrest'],['पेंशन के नाम पर कॉल आया','pension'],['Please install AnyDesk','remote-app'],['They requested a bank KYC update','bank-kyc']])('finds a single distinctive alias: %s',(text,id)=>expect(matchScamGuide(text)?.id).toBe(id));
+  it('abstains on generic, ambiguous and partial tokens',()=>{
+    for(const text of ['Someone sent a link','phone call','unknown message','digital arrest and bank KYC','anydesktop'])expect(matchScamGuide(text)).toBeUndefined();
   });
 });

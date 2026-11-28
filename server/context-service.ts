@@ -11,14 +11,16 @@ export type ServiceResult={ok:true;requestId:string;provider:Provider;extraction
 export interface ServiceConfig {
   readonly enabled:boolean;readonly keys:Readonly<Partial<Record<Provider,string>>>;
   readonly syntheticFixtures:readonly string[];
+  readonly groqZdrConfirmed?:boolean;
 }
 const failure=(error:ProviderFailure):ServiceResult=>({ok:false,error});
 const MINUTE=60000,DAY=86400000;
 export function createContextService(config:ServiceConfig,transport:Transport=fetch,clock=()=>performance.now()){
-  // Only static, server-owned fictional inputs can leave this release.
-  // Do not infer consent/privacy approval from a supplied API key.
+  // Default: server-owned fictional inputs only. Local opt-in Groq mode
+  // requires separate operator attestation of ZDR; never infer it from a key.
   const keys={groq:config.keys.groq??'',gemini:config.keys.gemini??''};
-  const modes:Record<Provider,ProviderMode>={groq:config.enabled&&keys.groq?'synthetic-only':'disabled',gemini:config.enabled&&keys.gemini?'synthetic-only':'disabled'};
+  const real=Boolean(config.enabled&&keys.groq&&config.groqZdrConfirmed===true);
+  const modes:Record<Provider,ProviderMode>={groq:config.enabled&&keys.groq?(real?'opt-in':'synthetic-only'):'disabled',gemini:config.enabled&&keys.gemini&&!real?'synthetic-only':'disabled'};
   const synthetic=new Set<string>();
   for(const text of config.syntheticFixtures){
     const preview=preparePreview(sanitize(text));
@@ -27,7 +29,7 @@ export function createContextService(config:ServiceConfig,transport:Transport=fe
   const circuit:Record<Provider,{failures:number;until:number}>={groq:{failures:0,until:0},gemini:{failures:0,until:0}};
   let calls:number[]=[],inFlight=0;
   function capabilities(){
-    return {version:'1' as const,enabled:PROVIDERS.some(p=>modes[p]!=='disabled'),mode:PROVIDERS.some(p=>modes[p]!=='disabled')?'synthetic-only' as const:'disabled' as const,
+    return {version:'1' as const,enabled:PROVIDERS.some(p=>modes[p]!=='disabled'),mode:real?'opt-in' as const:PROVIDERS.some(p=>modes[p]!=='disabled')?'synthetic-only' as const:'disabled' as const,
       providers:PROVIDERS.filter(p=>modes[p]!=='disabled')};
   }
   async function run(value:unknown,disconnected:AbortSignal):Promise<ServiceResult>{
@@ -36,7 +38,7 @@ export function createContextService(config:ServiceConfig,transport:Transport=fe
     if(disconnected.aborted)return failure('cancelled');
     if(!capabilities().enabled)return failure('disabled');
     const verified=synthetic.has(JSON.stringify(request.clauses));
-    if(!verified)return failure('blocked');
+    if(!verified&&(!real||request.providerOrder.length!==1||request.providerOrder[0]!=='groq'))return failure('blocked');
     // Reject the entire request if either selected provider is not enabled.
     if(request.providerOrder.some((_,i)=>!permittedProvider(request.providerOrder,i,modes,verified)))return failure('disabled');
     if(inFlight>=2)return failure('rate_limited');

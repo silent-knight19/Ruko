@@ -270,6 +270,23 @@ try{
   await goView('report');
   assert.equal(await evaluate('Boolean(document.querySelector(".report-view"))&&!document.querySelector("[data-scenarios],.voice-panel,.audio-panel")'),true);
   assert.equal(await evaluate('Boolean(document.querySelector(".report-view [data-handoff=call]").getClientRects().length&&document.querySelector(".report-view [data-handoff=ncrp]").getClientRects().length)'),true,'General reporting links must be directly visible');
+  await clickSelector('[data-bank-id=sbi]');
+  await expectPage('document.querySelector("[data-bank-details]")?.dataset.bankDetails==="sbi"','Bank selection failed');
+  assert.equal(await evaluate('document.querySelector("[data-handoff=bank-whatsapp]").href'),'https://wa.me/919022690226');
+  assert.equal(await evaluate('document.querySelector("[data-handoff=bank-phone]").getAttribute("href")'),'tel:1800111109');
+  await clickSelector('[data-bank-back]');
+  await clickSelector('[data-bank-id=pnb]');
+  await expectPage('document.querySelector("[data-bank-wa-kind]")?.dataset.bankWaKind==="blocking"','PNB limitation missing');
+  assert.equal(await evaluate('document.querySelector("[data-bank-details]").textContent.includes("WhatsApp पर धोखाधड़ी की शिकायत स्वीकार नहीं होती")'),true);
+  await clickSelector('[data-bank-back]');
+  await clickSelector('[data-bank-all]');
+  await expectPage('document.querySelectorAll("[data-bank-id]").length===77','Full bank directory missing');
+  await clickSelector('[data-bank-id=jio]');
+  await expectPage('Boolean(document.querySelector("[data-bank-wa-unverified]"))&&!document.querySelector("[data-handoff=bank-whatsapp]")','Unverified WhatsApp route exposed');
+  await clickSelector('[data-bank-friend]');
+  await expectPage('document.querySelector("main").dataset.view==="family"&&Boolean(document.querySelector("[data-family-preview]"))','Trusted-person fallback unavailable');
+  await goView('report');
+
   assert.equal(await evaluate('document.activeElement===document.querySelector(".view-heading h2")'),true,'Navigation did not focus page heading');
   await assertLayout(320);
   await goView('family');
@@ -478,7 +495,15 @@ try{
   assert.equal(await evaluate('Boolean(document.querySelector("[data-reporting], [data-handoff=chakshu]"))'),false);
   await click('परिवार को बताइए');
   const family=await evaluate('(()=>{const a=document.querySelector("[data-handoff=family]");return {origin:new URL(a.href).origin,path:new URL(a.href).pathname,keys:[...new URL(a.href).searchParams.keys()],message:new URL(a.href).searchParams.get("text"),preview:document.querySelector("[data-family-preview]").textContent};})()');
-  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,['text']);assert.equal(family.message,family.preview);
+  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,['text']);
+  assert.notEqual(family.message,family.preview,'Detailed incident must never enter WhatsApp URL');
+  assert.ok(family.preview.includes('*1. संक्षिप्त आकलन*')&&family.preview.includes('*7. आपसे अनुरोध*')&&family.preview.includes('1930'),'Structured case preview missing');
+  assert.ok(!family.preview.includes('An unauthorized debit occurred'),'Narrative included without permission');
+  await clickSelector('[data-share-narrative]');
+  await expectPage('document.querySelector("[data-family-preview]").textContent.includes("An unauthorized debit occurred")','Optional narrative not included');
+  assert.equal(await evaluate('new URL(document.querySelector("[data-handoff=family]").href).searchParams.get("text")'),family.message,'Narrative leaked into external URL');
+  await clickSelector('[data-share-narrative]');
+  await expectPage('!document.querySelector("[data-family-preview]").textContent.includes("An unauthorized debit occurred")','Narrative opt-out failed');
   assert.equal(await evaluate('Array.from(document.querySelectorAll("a[target=_blank]")).every(a=>a.relList.contains("noopener")&&a.relList.contains("noreferrer"))'),true);
   // Stub only the clipboard in the isolated synthetic browser, never send externally.
   await evaluate('window.__rukoCopied=[]; Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{window.__rukoCopied.push(t);}}}); true');
@@ -664,7 +689,7 @@ try{
   await reset();
   await evaluate(`(()=>{const native=window.fetch.bind(window);window.__aiRequests=[];window.__aiMode='normal';window.__aiAborts=0;
     window.fetch=(path,init={})=>{
-      if(path==='/api/context/capabilities')return Promise.resolve(new Response(JSON.stringify({version:'1',enabled:true,mode:'synthetic-only',providers:['groq','gemini']}),{headers:{'content-type':'application/json'}}));
+      if(path==='/api/context/capabilities')return Promise.resolve(new Response(JSON.stringify({version:'1',enabled:true,mode:window.__aiOptIn?'opt-in':'synthetic-only',providers:window.__aiOptIn?['groq']:['groq','gemini']}),{headers:{'content-type':'application/json'}}));
       if(path!=='/api/context/extract')return native(path,init);
       const req=JSON.parse(init.body);window.__aiRequests.push(req);
       const respond=()=>new Response(JSON.stringify({ok:true,requestId:req.requestId,provider:req.providerOrder.at(-1),extraction:{version:'1',candidates:[{clauseId:'c1',quote:'sent a link',behavior:'SUSPICIOUS_LINK_REQUEST',actor:'CALLER',assertion:'AFFIRMED_REQUEST'}]}}),{headers:{'content-type':'application/json'}});
@@ -681,6 +706,9 @@ try{
   const displayed=await evaluate('Array.from(document.querySelectorAll("[data-ai-preview] li")).map(e=>e.textContent)');
   await clickSelector('[data-ai-choice="groq,gemini"]');await clickSelector('[data-ai-send]');
   await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="proposal"','Grounded AI question missing');
+  await expectPage('Boolean(document.querySelector("[data-ai-detailed-report] .analysis-signals li"))','Grounded AI report missing');
+  assert.equal(await evaluate('document.querySelector("[data-warning-score]").dataset.warningScore'),'insufficient','Unconfirmed AI result changed score');
+  await expectPage('Boolean(document.querySelector("[data-assessment-detail]"))','Detailed assessment missing');
   const approved=await evaluate('window.__aiRequests[0]');
   assert.deepEqual(approved.clauses.map(c=>c.text),displayed);
   assert.deepEqual(approved.providerOrder,['groq','gemini']);
@@ -688,6 +716,8 @@ try{
   assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
   await clickSelector('[data-ai-answer=yes]');
   await expectPage('document.querySelector("[data-verdict]").dataset.verdict==="POSSIBLY_SCAM"&&Boolean(document.querySelector("[data-context-confirmed]"))','Confirmed context did not update verdict');
+  assert.equal(await evaluate('document.querySelector("[data-warning-score]").dataset.warningScore'),'6','Confirmed context score not updated');
+  await assertLayout(320);
   assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
   await reset();await describe('Someone sent a link');
   await clickSelector('[data-ai-open]');
@@ -701,6 +731,54 @@ try{
   await expectPage('window.__aiAborts>'+beforeAbort+'&&document.querySelector("main").dataset.screen==="home"&&!document.querySelector("[data-context-confirmed],[data-ai-phase]")','Reset failed to invalidate pending AI');
   await describe('Caller asked for my bank OTP');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-ai-open]"))'),false,'VLS offered optional AI');
+  await reset();
+  // Floating voice uses native dialog and the same owned speech adapter.
+  await resetToIssues();
+  await assertLayout(320);
+  const rect=await evaluate('(()=>{const r=document.querySelector("[data-floating-mic]").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()');
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',buttons:1,clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:80,y:150,button:'left',buttons:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:80,y:150,button:'left',buttons:0,clickCount:1});
+  await expectPage('(()=>{const r=document.querySelector("[data-floating-mic]").getBoundingClientRect();return r.left<100&&r.top<180&&!document.querySelector("[data-voice-dialog]");})()','Drag failed or activated microphone');
+  const beforeFloating=await evaluate('window.__rukoSpeechStarts||0');
+  await clickSelector('[data-floating-mic]');
+  await expectPage('document.querySelector("[data-voice-dialog]")?.open===true','Floating tap did not open native modal');
+  await assertLayout(320);
+  await clickSelector('[data-voice-close]');
+  await expectPage('document.querySelector("main").dataset.stage==="issue"&&!document.querySelector("[data-voice-dialog]")','Dialog close failed to restore selector');
+  assert.equal(await evaluate('window.__rukoSpeechStarts||0'),beforeFloating,'Opening dialog activated capture without a deliberate recording tap');
+  // Move to a predictable edge for the remaining pointer tests.
+  await evaluate('document.querySelector("[data-floating-mic]").focus();true');
+  for(let k=0;k<30;k++){await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});}
+  await clickSelector('[data-floating-mic]');
+  await clickSelector('[data-voice-dialog] button.mic');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"&&Boolean(document.querySelector("[data-voice-dialog] [data-voice-interim]"))','Floating mic did not listen');
+  const abortFloating=await evaluate('window.__rukoSpeechAborts');
+  await clickSelector('[data-voice-close]');
+  await expectPage('window.__rukoSpeechAborts>'+abortFloating+'&&!document.querySelector("[data-voice-dialog]")&&document.querySelector("main").dataset.stage==="issue"','Closing a listening dialog did not abort native capture');
+  const oldRequests=await evaluate('window.__aiRequests.length');
+  await clickSelector('[data-floating-mic]');
+  await clickSelector('[data-voice-dialog] button.mic');
+  await evaluate('window.__rukoEmit("CBI बोलकर वीडियो कॉल पर रहने और दूसरे खाते में पैसे भेजने को कहा। डिजिटल गिरफ्तारी",true)');
+  await expectPage('Boolean(document.querySelector("[data-verdict]"))&&Boolean(document.querySelector("[data-matched-guide=digital-arrest]"))&&!document.querySelector("[data-voice-dialog]")','Known voice topic did not show local cached guidance');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-ai-open]"))'),false,'Known topic offered unnecessary LLM');
+  assert.equal(await evaluate('window.__aiRequests.length'),oldRequests,'Cache hit invoked LLM');
+  await resetToIssues();
+  await clickSelector('[data-floating-mic]');
+  await clickSelector('[data-voice-dialog] button.mic');
+  await evaluate('window.__rukoEmit("Someone sent a link",true)');
+  await expectPage('document.querySelector("[data-verdict]")?.dataset.verdict==="UNCLEAR"&&!document.querySelector("[data-matched-guide]")&&Boolean(document.querySelector("[data-ai-open]"))','Unknown narrative did not offer bounded AI fallback');
+  assert.equal(await evaluate('window.__aiRequests.length'),oldRequests,'Unknown narrative was sent automatically');
+  await evaluate('window.__aiOptIn=true;window.__aiMode="normal";true');
+  await clickSelector('[data-ai-open]');
+  await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="preview"','Opt-in Groq preview unavailable');
+  assert.equal(await evaluate('window.__aiRequests.length'),oldRequests,'Preview sent narrative without approval');
+  await clickSelector('[data-ai-send]');
+  await expectPage('window.__aiRequests.length==='+String(oldRequests+1)+'&&document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="proposal"','Approved Groq fallback did not return grounded question');
+  assert.deepEqual(await evaluate('window.__aiRequests.at(-1).providerOrder'),['groq']);
+  await clickSelector('[data-ai-answer=yes]');
+  await expectPage('Boolean(document.querySelector("[data-context-confirmed]"))','Confirmed AI fact was not merged');
+  console.log('Floating mic drag, modal cancellation, local topic cache and consented Groq mock fallback passed.');
   await reset();
   // Runtime TTS: no MP3 is served. This standard CI run has no model
   // and must keep the written path usable. Model-bearing acceptance is opt-in.

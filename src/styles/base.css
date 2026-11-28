@@ -249,3 +249,76 @@ button.mic { min-height: 104px; font-size: 1.5rem; background: #185b54; border-c
 .guide-sources { margin-top:18px; overflow-wrap:anywhere; }
 .guide-sources a { display:inline-block; min-height:44px; padding:.3rem 0; color:#185b54; }
 @media(min-width:650px){.library-options{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* Voice-first refresh: warm neutral canvas, sculpted cards, accessible controls. */
+:root { --paper:#fff; --deep:#163f42; --green:#175b53; --line:#bdcfca; --soft:#eaf3ee; }
+body { background:linear-gradient(150deg,#edf5ef 0,#f8f6ef 65%,#edf3f1 100%); min-height:100vh; }
+.shell[data-stage]:not([data-stage="age"]) { padding-bottom:112px; }
+.topbar { border-bottom-color:#c3d5ce; }
+.brand-mark { background:linear-gradient(145deg,#175b53,#173e46); box-shadow:0 4px 12px #173e4626; }
+.journey-card { border-color:#d2e0d9; box-shadow:0 12px 32px #244a3d0e; }
+.journey-card .step-label { color:#175b53; font-weight:750; }
+.journey-card h2 { color:#163f42; }
+.scam-search input { border-color:#72978b; background:#f8fbf8; }
+button.journey-option { border-color:#c0d2c9; background:#fff; }
+button.journey-option.loss-option { border-color:#d49b9b; background:#fff0ed; }
+.library-section { border-top-color:#d1dfd8; }
+.library-options button { background:#f2f8f4; }
+.library-options button:hover { background:#e5f1ea; }
+.cached-answer { border:1px solid #a8c9b8; border-left:5px solid #175b53; background:#f8fcf8; }
+.cached-answer h2 { color:#163f42; }
+button.floating-mic {
+  position:fixed; z-index:40; right:16px; bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  width:76px; height:76px; min-height:76px; margin:0; padding:4px;
+  border:2px solid #e3f3ea; border-radius:50%; background:#175b53; color:white;
+  box-shadow:0 5px 18px #163f4255; display:flex; flex-direction:column; gap:0;
+  touch-action:none; user-select:none; cursor:grab;
+}
+button.floating-mic:active { cursor:grabbing; }
+button.floating-mic .ui-icon { width:30px;height:30px; }
+button.floating-mic span { font-size:20px;line-height:1.1; }
+button.floating-mic:focus-visible { outline:3px solid #174c97; outline-offset:3px; }
+.voice-dialog { border:1px solid #c1d2c9; border-radius:24px; color:var(--ink); background:#fff;
+  width:min(100% - 24px,560px); max-width:calc(100% - 24px); max-height:calc(100dvh - 32px);
+  padding:clamp(12px,3vw,26px); overflow:auto; overflow-wrap:anywhere; box-shadow:0 20px 70px #15362f38; }
+.voice-dialog::backdrop { background:#14362b99; }
+.voice-dialog-header { display:flex; align-items:start; justify-content:space-between; gap:8px; margin-bottom:14px; }
+.voice-dialog-header h2 { font-size:1.45rem;color:#163f42;margin:0; }
+button.dialog-close { width:48px; min-width:48px; min-height:48px; font-size:1.5rem; line-height:1; padding:0; margin:0; }
+.voice-dialog .voice-panel { border:0; padding:0; margin-bottom:14px; }
+.voice-dialog .entry-actions .mic { min-height:124px; }
+.voice-dialog .privacy-callout { margin-bottom:14px; }
+.voice-dialog .dialog-emergency { color:#762124; border-color:#d49b9b;background:#fff0ed; }
+@media(max-width:400px){.voice-dialog{border-radius:16px;} .voice-dialog-header h2{font-size:1.25rem;}}
+
+/* Summary-first assessment; fixed ordinal warning score, never a probability dial. */
+.score-card{margin-block:1rem;padding:1rem;border:1px solid #c7d5cc;border-radius:16px;background:#fff;color:#183b31}
+.score-card .section-kicker{margin:0 0 .25rem}
+.score-number{font-size:2rem;font-weight:750;line-height:1.15;margin:.25rem 0 .7rem;overflow-wrap:anywhere}
+.score-number span{font-size:1.1rem;font-weight:600}
+.score-track{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-bottom:.75rem}
+.score-track span{height:10px;background:#e2e8e4;border-radius:4px}
+.very_likely_scam .score-track .filled{background:#992b2d}
+.possibly_scam .score-track .filled{background:#9a5300}
+.assessment-breakdown details{margin-top:.75rem}
+.report-topic,.analysis-signals li{padding:.75rem 0;border-bottom:1px solid #dbe5de}
+.analysis-signals{list-style:none;padding:0;margin:0}
+.evidence-quote{border-left:3px solid #809b8d;padding-left:.65rem;color:#304a40;overflow-wrap:anywhere}
+
+/* Reviewed assistance message: no personal details in external URLs. */
+.share-report{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55;max-width:100%;margin-block:1rem;padding:1rem;background:#f6faf7;border:1px solid #bdcfca;border-radius:12px}
+.share-option{display:flex;align-items:center;gap:12px;min-height:56px;padding:.5rem 0}
+.share-option input{width:24px;height:24px;flex:none}
+.support-warning{border-left:4px solid #a15c1b;background:#fff5e8;color:#653b14;padding:.75rem;border-radius:8px}
+
+/* Offline, public bank directory; never infer bank identity from incident text. */
+.bank-support{border-color:#b8cec2;background:#f9fcfa}
+.bank-support input[type=search]{width:100%;min-height:56px;padding:.75rem;border:1px solid #8ba99b;border-radius:12px;font:inherit;background:#fff;color:#163f42}
+.bank-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-block:.75rem}
+.bank-options button{justify-content:space-between;min-height:56px;text-align:left;overflow-wrap:anywhere}
+.bank-details,.bank-wa{display:grid;gap:.75rem;min-width:0;overflow-wrap:anywhere}
+.bank-wa{border-top:1px solid #c2d7cb;padding-top:1rem;margin-top:.5rem}
+.bank-wa h4{font-size:1.1rem;margin:0}
+.bank-support .handoff-link{overflow-wrap:anywhere}
+.bank-support a{overflow-wrap:anywhere}
+.bank-support details{margin-block:.75rem}

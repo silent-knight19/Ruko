@@ -2,7 +2,7 @@ import { exactObject,isMember,MAX_CONTEXT_BYTES,parseExtraction,PROVIDERS } from
 import type { ContextExtraction,Provider } from './contract';
 import { parseContextRequest,parseProviderOrder,TOTAL_CONTEXT_DEADLINE_MS } from './provider-policy';
 import type { ContextRequest,ProviderFailure } from './provider-policy';
-export type Capabilities={version:'1';enabled:boolean;mode:'disabled'|'synthetic-only';providers:readonly Provider[]};
+export type Capabilities={version:'1';enabled:boolean;mode:'disabled'|'synthetic-only'|'opt-in';providers:readonly Provider[]};
 export const DISABLED:Capabilities={version:'1',enabled:false,mode:'disabled',providers:[]};
 export type ClientResult={ok:true;provider:Provider;extraction:ContextExtraction}|{ok:false;error:ProviderFailure};
 const ERRORS=['disabled','invalid','blocked','rate_limited','timeout','unavailable','invalid_output','unauthorized','cancelled'] as const;
@@ -10,6 +10,7 @@ export function parseCapabilities(value:unknown):Capabilities|null{
   if(!exactObject(value,['version','enabled','mode','providers'])||value.version!=='1'||typeof value.enabled!=='boolean')return null;
   if(value.enabled===false)return value.mode==='disabled'&&Array.isArray(value.providers)&&value.providers.length===0?DISABLED:null;
   const providers=parseProviderOrder(value.providers);
+  if(value.mode==='opt-in'&&providers?.length===1&&providers[0]==='groq')return {version:'1',enabled:true,mode:'opt-in',providers};
   return value.mode==='synthetic-only'&&providers?{version:'1',enabled:true,mode:'synthetic-only',providers}:null;
 }
 function discard(response:Response){void response.body?.cancel().catch(()=>{});}

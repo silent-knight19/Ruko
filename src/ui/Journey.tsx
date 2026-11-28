@@ -40,6 +40,7 @@ export function IssueStep({choose,practice,openGuide}:{choose:(issue:Issue)=>voi
   return <section className="journey-card" data-issue-step aria-labelledby="journey-title">
     <p className="step-label">अपनी समस्या चुनें</p>
     <h2 id="journey-title" tabIndex={-1}>आपके साथ क्या हुआ?</h2>
+    <p>नीचे का माइक दबाकर बताएं, या अपनी समस्या खोजें।</p>
     <div className="scam-search">
       <label htmlFor="scam-search">धोखे का नाम खोजें</label>
       <input id="scam-search" data-scam-search type="search" placeholder="जैसे KYC, OTP, पेंशन" maxLength={80} autoComplete="off" spellCheck={false} value={query} onChange={e=>setQuery(e.currentTarget.value)}/>

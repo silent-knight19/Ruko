@@ -7,15 +7,20 @@ import { mergeContext,LINK_QUESTION } from '../ai/merge';
 import type { ApprovedClause,Provider } from '../ai/contract';
 import type { ContextOwnership,ContextToken } from '../ai/ownership';
 import type { QuestionAnswer } from '../domain/types';
-import { ANSWER } from '../content/hindi';
+import { ANSWER,INDICATOR } from '../content/hindi';
+import { suggestedFindings } from '../ai/findings';
+import { suggestedScamGuide } from '../ai/guide';
+import type { ScamGuide } from '../content/scam-library';
 type Phase='idle'|'checking'|'preview'|'pending'|'proposal'|'done'|'unavailable'|'cancelled';
 const NAME:Record<Provider,string>={groq:'Groq',gemini:'Gemini'};
-export function ContextAssist({state,current,owner,dispatch}:{state:IncidentState;current:()=>IncidentState;owner:ContextOwnership;dispatch:(event:IncidentEvent)=>void}){
+export function ContextAssist({state,current,owner,dispatch,liveOnly=false}:{state:IncidentState;current:()=>IncidentState;owner:ContextOwnership;dispatch:(event:IncidentEvent)=>void;liveOnly?:boolean}){
   const [phase,setPhase]=useState<Phase>('idle');
   const [preview,setPreview]=useState<readonly ApprovedClause[]>([]);
   const [providers,setProviders]=useState<readonly Provider[]>([]);
   const [selection,setSelection]=useState<readonly Provider[]>([]);
   const [notice,setNotice]=useState('');
+  const [suggestion,setSuggestion]=useState<ScamGuide|undefined>(undefined);
+  const [findings,setFindings]=useState<ReturnType<typeof suggestedFindings>>([]);
   const operation=useRef<ContextToken|null>(null);
   const proposalHeading=useRef<HTMLHeadingElement>(null);
   const clearPreview=()=>{setPreview([]);setProviders([]);setSelection([]);};
@@ -26,6 +31,7 @@ export function ContextAssist({state,current,owner,dispatch}:{state:IncidentStat
     clearPreview();setNotice(message);setPhase(next);
   }
   async function open(){
+    setSuggestion(undefined);setFindings([]);
     const now=current();
     if(!canUseContext(now)||document.visibilityState!=='visible'||!now.description)return;
     const clauses=preparePreview(now.description.sanitized);
@@ -35,8 +41,8 @@ export function ContextAssist({state,current,owner,dispatch}:{state:IncidentStat
     operation.current=active.token;setPhase('checking');
     const caps=await getCapabilities(active.signal);
     if(!permitted(active.token))return;
-    if(!caps.enabled){finish('unavailable','AI जाँच अभी उपलब्ध नहीं है। स्थानीय सलाह उपलब्ध है।');return;}
-    setPreview(clauses);setProviders(caps.providers);setSelection([]);setNotice('');setPhase('preview');
+    if(!caps.enabled||liveOnly&&caps.mode!=='opt-in'){finish('unavailable','असली मामलों की ऑनलाइन AI जाँच अभी चालू नहीं है। स्थानीय सलाह उपलब्ध है।');return;}
+    setPreview(clauses);setProviders(caps.providers);setSelection(liveOnly&&caps.mode==='opt-in'?['groq']:[]);setNotice('');setPhase('preview');
   }
   async function submit(){
     const token=operation.current,now=current();
@@ -55,12 +61,14 @@ export function ContextAssist({state,current,owner,dispatch}:{state:IncidentStat
     if(!result.ok){finish('unavailable',result.error==='blocked'?'AI केवल पहले से तय काल्पनिक परीक्षण विवरण स्वीकार करता है। स्थानीय सलाह अपनाएँ।':'AI जाँच अभी उपलब्ध नहीं है। ऊपर की सलाह अपनाएँ।');return;}
     const d=current().description;
     if(!d)return;
+    setFindings(suggestedFindings(result.extraction,snapshot));
     const decision=mergeContext(d.analysis,result.extraction,snapshot,{urgent:false,questionUsed:Boolean(d.clarification||d.context?.questionUsed)});
     if(decision.question==='link-request'){
       dispatch({type:'offer-context-link',token:revisionToken(current())});
       if(!permitted(token)||current().description?.context?.proposalRevision!==token.revision)return;
       finish('proposal',NAME[result.provider]+' की सुझाई बात — पुष्टि करें');return;
     }
+    if(liveOnly)setSuggestion(suggestedScamGuide(result.extraction,snapshot));
     finish('done',NAME[result.provider]+': '+(decision.template?'संदर्भ जाँच ने ऊपर की सावधानी की सलाह का समर्थन किया।':'AI से कोई नई पुष्ट बात नहीं मिली। ऊपर की सलाह अपनाएँ।'));
   }
   function answer(value:QuestionAnswer){
@@ -76,11 +84,11 @@ export function ContextAssist({state,current,owner,dispatch}:{state:IncidentStat
   const orders:readonly Provider[][]=providers.length===2?[[providers[0]!] ,[providers[1]!],[providers[0]!,providers[1]!],[providers[1]!,providers[0]!]]:providers.map(p=>[p]);
   return <section className="panel context-panel" data-ai-phase={phase} aria-labelledby="context-title">
     <h2 id="context-title">अतिरिक्त AI संदर्भ जाँच</h2>
-    <p>वैकल्पिक · अभी केवल तय काल्पनिक परीक्षणों के लिए। जरूरी सलाह AI के बिना उपलब्ध है।</p>
+    <p>{liveOnly?'स्थानीय सलाह ऊपर है। चाहें तो सीमित विवरण Groq से जाँचें।':'वैकल्पिक · अतिरिक्त संदर्भ जाँच। जरूरी सलाह AI के बिना उपलब्ध है।'}</p>
     {(phase==='idle'||phase==='cancelled')&&<button type="button" className="secondary" data-ai-open onClick={()=>void open()}>AI से और समझें</button>}
     {(phase==='checking'||phase==='pending')&&<p role="status">{phase==='checking'?'AI उपलब्धता देख रहे हैं।':'AI संदर्भ देख रहा है — जरूरी सलाह अभी उपलब्ध है।'}</p>}
     {phase==='preview'&&<>
-      <p>नीचे दिखाया गया सीमित विवरण ही चुनी गई ऑनलाइन सेवा को भेजा जाएगा। निजी जानकारी न भेजें। मुफ्त सेवा डेटा का इस्तेमाल कर सकती है।</p>
+      <p>नीचे दिखाया गया सीमित विवरण ही चुनी गई ऑनलाइन सेवा को भेजा जाएगा। निजी जानकारी न भेजें। ऑनलाइन सेवा का उपयोग वैकल्पिक है।</p>
       <ul className="context-preview" data-ai-preview>{preview.map(c=><li key={c.id}>{c.text}</li>)}</ul>
       <fieldset><legend>ऑनलाइन सेवा चुनें</legend><div className="choices">
         {orders.map(order=><button key={order.join(',')} type="button" data-ai-choice={order.join(',')} aria-pressed={selection.join(',')===order.join(',')} onClick={()=>setSelection(order)}>{order.map(p=>NAME[p]).join(' → ')}</button>)}
@@ -91,6 +99,10 @@ export function ContextAssist({state,current,owner,dispatch}:{state:IncidentStat
     {phase==='proposal'&&<><h3 ref={proposalHeading} tabIndex={-1}>{LINK_QUESTION}</h3><div className="choices">{(['yes','no','unknown'] as const).map(v=><button type="button" key={v} data-ai-answer={v} onClick={()=>answer(v)}>{ANSWER[v]}</button>)}</div></>}
     {['checking','preview','pending','proposal'].includes(phase)&&<button type="button" className="secondary" data-ai-cancel onClick={cancel}>बिना AI के जारी रखें</button>}
     {notice&&<p role="status" data-ai-notice>{notice}</p>}
+    {(phase==='done'||phase==='proposal')&&<div data-ai-detailed-report className="ai-detailed-report"><h3>AI ने क्या पाया?</h3>
+      {findings.length?<><p>नीचे संभावित संकेत हैं, पुष्ट तथ्य नहीं। ये अपने आप आपका स्कोर या जरूरी मदद नहीं बदलते।</p><ul className="analysis-signals">{findings.map(f=><li key={f.indicator}><h3>{INDICATOR[f.indicator]}</h3><p className="evidence-quote">“{f.quote}”</p><p>{f.reason}</p></li>)}</ul></>:<p>दिए गए विवरण से कोई नया स्पष्ट संकेत नहीं मिला। इसका अर्थ सुरक्षित होना नहीं है।</p>}
+      <p>AI ने कॉल करने वाले की पहचान या आपके बैंक खाते की जाँच नहीं की है।</p></div>}
+    {phase==='done'&&suggestion&&<div className="cached-answer panel" data-ai-suggested-guide={suggestion.id}><h3>{suggestion.title}</h3><p>AI द्वारा सुझाया गया संबंधित विषय। यह सामान्य जानकारी है, पक्का आकलन नहीं।</p><p>{suggestion.explanation}</p><ol className="guide-steps">{suggestion.steps.map(step=><li key={step}>{step}</li>)}</ol></div>}
     {state.description?.context?.questionUsed&&phase==='idle'&&<p>इस विवरण के लिए अतिरिक्त सवाल पहले दिखाया जा चुका है।</p>}
   </section>;
 }
