@@ -141,6 +141,7 @@ try{
   assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return Math.abs(a.top-b.top)<3&&a.right<b.left;})()'),true,'Desktop workspace not split');
   assert.equal(await evaluate('document.querySelector(".brand-mark svg").getAttribute("aria-hidden")'), 'true');
   assert.equal(await evaluate('document.querySelectorAll(".gate").length'),1);
+  assert.equal(await evaluate('getComputedStyle(document.querySelector("[role=status]")).display!=="none"'),true,'Empty live status must remain accessible');
   await assertLayout(768);
   await assertLayout(320);
   assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return a.bottom<=b.top;})()'),true,'Mobile workspace does not stack');

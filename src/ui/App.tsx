@@ -244,7 +244,7 @@ export function App() {
     <div className={'workspace'+(!isResult&&!guidance.harm.modules.length?' workspace-split':'')}>
       {!isResult&&!guidance.harm.modules.length&&<section className="panel home-safety">
         <div className="safety-intro"><p className="section-kicker"><Icon name="shield"/> आपकी सुरक्षा</p>
-          <h2>संदेह है?<br/>पहले रुकिए।</h2><p>घबराएँ नहीं। कोई भी कदम उठाने से पहले इन तीन बातों का ध्यान रखें।</p>
+          <h2>संदेह है? <br/>पहले रुकिए।</h2><p>कोई कदम उठाने से पहले ये तीन बातें याद रखें।</p>
         </div>
         <h3>पहले सुरक्षित कदम उठाइए</h3><Baseline/>
         <div className="safety-note"><Icon name="lock"/><p>कोई लॉगिन नहीं। असली बैंक कोड न बताएं।</p></div>

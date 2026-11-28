@@ -28,7 +28,7 @@ h3 { font-size: 1.1rem; line-height: 1.5; }
 .section-kicker { display: flex; align-items: center; gap: .45em; color: var(--green); font-weight: 750; margin-bottom: .55rem; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .interaction { min-width: 0; }
-.home-safety { background: var(--deep); border-color: var(--deep); color: #fffdf6; height: 100%; position: relative; overflow: hidden; }
+.home-safety { background: var(--deep); border-color: var(--deep); color: #fffdf6; align-self: stretch; margin-bottom: 0; position: relative; }
 .home-safety .section-kicker { color: var(--gold); }
 .home-safety h2 { font-size: 2.5rem; font-weight: 760; letter-spacing: -0.04em; line-height: 1.25; margin-block: .65rem; }
 .safety-intro { padding-bottom: .85rem; margin-bottom: .8rem; border-bottom: 1px solid #77998c; }
@@ -40,7 +40,7 @@ h3 { font-size: 1.1rem; line-height: 1.5; }
 .home-safety .safety-steps li { background: #245449; border-color: #70998a; color: #fffdf6; }
 .home-safety .safety-steps li::before { color: var(--gold); }
 .status { color: var(--muted); }
-.status:empty { display: none; }
+.status:empty { margin: 0; }
 .warning { color: var(--danger-ink); font-weight: 750; }
 .gate { padding-top: 10px; border-width: 1px; border-color: #a6bdb0; }
 .gate legend { padding-inline: .4rem; color: var(--ink); }
@@ -135,7 +135,13 @@ details[open] > summary { margin-bottom: .6rem; }
   .brand-mark .ui-icon { width: 28px; height: 28px; }
   .brand-language { border-radius: 12px; }
   h1 { font-size: 1.75rem; }
-  .home-safety h2 { font-size: 1.85rem; }
+  .home-safety h2 { font-size: 1.65rem; margin-block: .25rem .45rem; }
+  .home-safety h2 br { display: none; }
+  .safety-intro { padding-bottom: .45rem; margin-bottom: .45rem; }
+  .home-safety .safety-steps { gap: 6px; }
+  .home-safety .safety-steps li { padding: .35rem .5rem; }
+  .safety-note { margin-top: .6rem; padding-top: .5rem; }
+  .brand { gap: 8px 12px; margin-bottom: .7rem; padding-bottom: .65rem; }
   button.mic { font-size: 1.35rem; min-height: 94px; }
   button.mic > .voice-bars, button.emergency > .ui-icon:last-child { display: none; }
   button.emergency .ui-icon:first-child { margin-inline-end: 0; }
