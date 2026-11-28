@@ -849,6 +849,13 @@ try{
   // The redesigned experience must be the default route; retain old regression coverage explicitly.
   await send('Page.navigate',{url:origin+'/'});
   await expectPage('Boolean(document.querySelector("[data-redesign-app]"))','Redesign home not rendered');
+  assert.equal(await evaluate('document.querySelectorAll(".r-gate,input[type=checkbox]").length'),0,'Call confirmation must not be present on the redesigned home');
+  await evaluate('Object.defineProperty(navigator.mediaDevices,"getUserMedia",{configurable:true,value:()=>Promise.reject(new Error("Synthetic meter unavailable"))});true');
+  await click('बोलकर बताइए');
+  await expectPage('document.querySelector("[data-redesign-app]").dataset.stage==="capture"&&window.__rukoSpeechStarts===1','Direct microphone entry failed');
+  await evaluate('window.__rukoEmit("Caller asked for bank OTP",true);true');
+  await expectPage('document.querySelector("[data-redesign-app]").dataset.stage==="review"','Direct microphone capture did not reach review');
+  await click('नई जाँच');
   await assertLayout(320);
   await click('लिखकर बताइए');
   await evaluate('document.querySelector("#redesign-description").focus()');
@@ -857,12 +864,13 @@ try{
   await expectPage('Boolean(document.querySelector("[data-redesign-report]"))','Detailed credential-free report missing');
   assert.equal(await evaluate('document.querySelector("[data-redesign-report]").textContent.includes("2.65 लाख")'),true,'Documented case outcome missing');
   assert.equal(await evaluate('document.querySelector("[data-redesign-report]").textContent.includes("आगे क्या हो सकता है")'),true,'Conditional forecast missing');
-  assert.equal(await evaluate('document.querySelector("button[disabled]")?.textContent==="सारांश सुनें"'),true,'Audio unlocked without inactive call confirmation');
+  assert.equal(await evaluate(byText('सारांश सुनें')+'.disabled'),false,'Summary must not require call confirmation');
+  assert.equal(await evaluate('document.querySelectorAll(".r-gate,input[type=checkbox]").length'),0,'Call confirmation reappeared on result');
   await click('पैसे चले गए हैं? तुरंत मदद लें');
   await expectPage('Boolean(document.querySelector("[data-redesign-urgent] a[href=\'tel:1930\']"))','Emergency bypass missing');
   await click('नई जाँच');
   await expectPage('document.querySelector("[data-redesign-app]").dataset.stage==="home"&&!document.querySelector("[data-redesign-report]")','Redesign reset failed');
-  console.log('Redesign typed full report, historical evidence, gated audio, emergency bypass and reset passed; real microphone and provider inference NOT RUN.');
+  console.log('Redesign typed full report, historical evidence, direct microphone and ungated audio, emergency bypass and reset passed; real microphone and provider inference NOT RUN.');
   assert.deepEqual(external,[],'Unexpected external request');
   assert.deepEqual(errors,[],'Browser runtime/console errors');
   console.log('Browser smoke passed: AI consent/grounding/stale reset (mock provider), focused navigation, draft/answer retention, emergency availability across views, typed/scenario parity, direct post-call entry, microphone errors, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
