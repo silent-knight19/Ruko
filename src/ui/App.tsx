@@ -256,7 +256,7 @@ export function App() {
     }} onContextMenuCapture={event=>{
       if(event.target instanceof Element&&event.target.closest('a[data-handoff]'))send({type:'external-handoff'});
     }}>
-    <header className="brand">
+    <div className="topbar"><header className="brand">
       <div className="brand-identity"><span className="brand-mark"><Icon name="shield"/></span>
         <div><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">Ruko</span></h1><p className="brand-subtitle">सावधानी पहले</p></div>
       </div>
@@ -267,7 +267,7 @@ export function App() {
       setView('case');send({type:'emergency'});setNotice('');setDraft(emptyDraft());setShowFallback(false);setEditingExample(false);
     }}>
       <Icon name="alert"/>पैसे भेज दिए या खाते से कटे?<Icon name="arrow"/>
-    </button>
+    </button></div>
     <nav className="main-nav" aria-label="मुख्य नेविगेशन">
       {NAV.map(item=><button type="button" key={item.view} data-nav={item.view}
         aria-current={(currentView==='questions'?'case':currentView)===item.view?'page':undefined}
@@ -295,11 +295,14 @@ export function App() {
 
     {!isResult&&<section className="panel voice-panel" aria-label="विवरण देने के तरीके">
       <p className="section-kicker"><Icon name="mic"/> अपने शब्दों में</p>
-      {state.screen!=='listening'&&<><h2>{state.screen==='input'?'आपका विवरण':'क्या हुआ था?'}</h2>
-        <button type="button" className="primary mic" aria-describedby="voice-status" onClick={()=>mic()}><Icon name="mic"/>बोलिए<VoiceBars/></button></>}
+      {state.screen!=='listening'&&<h2>{state.screen==='input'?'आपका विवरण':'क्या हुआ था?'}</h2>}
       <p id="voice-status" className="voice-status">{state.screen==='listening'?'सुन रहे हैं। आप जब चाहें रोक सकते हैं।':
         'ब्राउज़र आवाज़ पहचान के लिए इंटरनेट सेवा उपयोग कर सकता है। माइक उपलब्ध न हो तो लिखें या उदाहरण चुनें।'}</p>
       <p className="privacy-callout" id="privacy"><Icon name="lock"/>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें। आवाज़ पहचानने के लिए आपका ब्राउज़र इसे ऑनलाइन सेवा को भेज सकता है।</p>
+      {state.screen!=='listening'&&<div className="entry-actions">
+        <button type="button" className="primary mic" aria-describedby="voice-status" onClick={()=>mic()}><Icon name="mic"/>बोलिए<VoiceBars/></button>
+        {state.screen!=='input'&&<button type="button" className="secondary write-action" onClick={()=>openInput()}><Icon name="write"/>लिखकर बताइए</button>}
+      </div>}
       {state.screen==='listening'&&<div className="capture-panel">
         <div className="capture-meter"><span className="capture-orb"><Icon name="mic"/></span><VoiceBars listening={state.recognition==='listening'}/></div>
         <p className="capture-status">सुनने की स्थिति: {state.recognition==='stopping'?'रुक रहा है':'सुन रहे हैं'}</p>
@@ -310,7 +313,6 @@ export function App() {
         <button type="button" className="primary" disabled={state.recognition==='stopping'} onClick={stopMic}>बात पूरी हुई</button>
         <button type="button" className="secondary" onClick={cancelMic}>रद्द करें</button>
       </div>}
-      {state.screen!=='input'&&state.screen!=='listening'&&<button type="button" className="primary secondary" onClick={()=>openInput()}><Icon name="write"/>लिखकर बताइए</button>}
       {state.screen==='input'&&<form onSubmit={submit}>
         {editingExample&&<p>आप काल्पनिक उदाहरण सुधार रहे हैं, नया असली मामला नहीं।</p>}
         {!editingExample&&state.description&&<p>इसी मामले में पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए “नया मामला / सब साफ़ करें” चुनें।</p>}
@@ -368,7 +370,8 @@ export function App() {
     {onCase&&state.screen==='home'&&<div className="home-shortcuts">
       <button type="button" className="secondary" onClick={()=>changeView('examples')}>उदाहरण / स्थिति चुनें<Icon name="arrow"/></button>
     </div>}
-    {!entryView&&<div className="context-gate">{callGate}</div>}
+    {!entryView&&(showAudio?<div className="context-gate">{callGate}</div>:
+      <details className="context-gate optional-gate"><summary>कॉल की स्थिति बदलें · {state.callStatus==='inactive'?'कॉल बंद':state.callStatus==='active'?'कॉल चालू':'पता नहीं'}</summary>{callGate}</details>)}
     {showAudio&&<section className="panel audio-panel compact-audio" aria-label="रिकॉर्ड की गई हिंदी सलाह"><p className="section-kicker"><Icon name="sound"/> आवाज़ में सलाह</p>
       <button type="button" className="primary" disabled={!audioAllowed} aria-describedby="audio-status"
         onClick={()=>send({type:'replay'})}><Icon name="sound"/>{audioAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>

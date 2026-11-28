@@ -57,7 +57,7 @@ export function FamilyPreview({trustedDevice=false,example=false,expanded=false}
     {example&&<p>यह काल्पनिक उदाहरण है। इसे असली मामला समझकर न भेजें।</p>}
     {trustedDevice&&<p>अगर फोन पर किसी और का नियंत्रण है, भरोसेमंद दूसरे फोन से मदद लें।</p>}
     <p>WhatsApp में आप खुद भरोसेमंद व्यक्ति चुनें और चाहें तो संदेश भेजें। Ruko अपने आप कोई संदेश नहीं भेजता।</p>
-    <OfficialLink destination="family"/><CopyButton id="family"/></>;
+    <div className="family-actions"><OfficialLink destination="family"/><div><CopyButton id="family"/></div></div></>;
   return expanded?<section className="panel support-panel" aria-labelledby="family-title"><h2 id="family-title"><Icon name="family"/> परिवार को बताइए</h2><p>भेजने से पहले संदेश पढ़ें।</p>{content}</section>:
     <details className="panel support-panel"><summary><Icon name="family"/>परिवार को बताइए</summary>{content}</details>;
 }

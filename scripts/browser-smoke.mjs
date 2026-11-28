@@ -147,6 +147,32 @@ try{
   })()`);
   assert.ok(contrast.length&&contrast.every(r=>r>=4.5),'Home button text contrast below 4.5:1');
   assert.equal(await evaluate('document.documentElement.lang'),'hi');
+  // Default browser scale, common laptop and desktop viewport sizes.
+  async function assertDesktopFit(width,height,selectors){
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await evaluate('window.scrollTo(0,0)');
+    await expectPage('innerWidth==='+width+'&&innerHeight==='+height,'Desktop viewport mismatch');
+    const geometry=await evaluate('(()=>{const nav=document.querySelector(".main-nav").getBoundingClientRect();return {width:innerWidth,scale:visualViewport.scale,root:getComputedStyle(document.documentElement).fontSize,navWidth:nav.width,overflow:document.documentElement.scrollWidth>innerWidth,controls:'+JSON.stringify(selectors)+'.map(s=>{const e=document.querySelector(s);if(!e)return {selector:s,missing:true};const r=e.getBoundingClientRect();return {selector:s,top:r.top,bottom:r.bottom,height:r.height};})};})()');
+    assert.equal(geometry.scale,1,'Expected default viewport scale');
+    assert.equal(geometry.root,'20px','Primary font size changed');
+    assert.equal(geometry.overflow,false,'Desktop horizontal overflow');
+    assert.ok(geometry.navWidth>=width*.88,'Excessive desktop gutters: '+JSON.stringify(geometry));
+    for(const control of geometry.controls)assert.ok(!control.missing&&control.top>=0&&control.bottom<=height&&control.height>=44,'Primary control outside viewport: '+JSON.stringify({width,height,control}));
+    console.log('Desktop viewport fit '+width+'x'+height+': '+JSON.stringify(geometry.controls));
+  }
+  const homeControls=['.emergency','.gate .choices','.entry-actions .mic','.entry-actions .write-action'];
+  for(const [w,h] of [[1280,720],[1440,900],[1920,1080]])await assertDesktopFit(w,h,homeControls);
+  assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return a.height<b.height;})()'),true,'Safety panel unnecessarily stretches');
+  await goView('examples');
+  await assertDesktopFit(1280,720,['.emergency','[data-example-id]','.optional-gate summary']);
+  assert.equal(await evaluate('document.querySelector(".optional-gate").open'),false,'Non-audio view gate should be collapsed by default');
+  await clickSelector('.optional-gate summary');
+  assert.equal(await evaluate('document.querySelector(".optional-gate").open&&document.querySelector(".gate button").getClientRects().length>0'),true,'Call status must remain changeable');
+  await goView('report');
+  await assertDesktopFit(1280,720,['.emergency','[data-handoff=call]','[data-handoff=ncrp]','[data-handoff-copy=number]']);
+  await goView('family');
+  await assertDesktopFit(1280,720,['.emergency','[data-handoff=family]','[data-handoff-copy=family]']);
+  await goView('case');
   // Redesign: wide and narrow layouts must preserve real reading order and
   // avoid overflow; all existing safety assertions below remain intact.
   await assertLayout(1280);

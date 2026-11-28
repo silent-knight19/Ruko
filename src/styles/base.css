@@ -219,3 +219,75 @@ details[open] > summary { margin-bottom: .6rem; }
   .assessment-grid-split { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
   .report-destinations { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+/* Viewport fit: preserve 20px primary text and native zoom. */
+.shell { width: 100%; max-width: 1800px; padding: clamp(12px,2vw,28px); }
+:root { line-height: 1.45; --radius: 15px; --shadow: 0 2px 0 #1c38330a, 0 6px 22px #243c3012; }
+h1, h2, h3, p { margin-block-end: .5rem; }
+h1 { font-size: 1.8rem; }
+h2, legend { line-height: 1.35; }
+.brand { gap: 8px 18px; padding-bottom: .45rem; margin-bottom: .5rem; }
+.brand-mark { width: 50px; height: 50px; border-radius: 13px; }
+.brand-mark .ui-icon { width: 30px; height: 30px; }
+.brand-language { padding: 3px 10px; }
+.brand-language .voice-bars { height: 25px; }
+.panel { padding: clamp(14px,1.5vw,20px); margin-bottom: 12px; }
+.section-kicker { margin-bottom: .3rem; }
+button { padding: .4rem .6rem; border-radius: 11px; }
+button.emergency { min-height: 56px; padding-block: .4rem; margin-bottom: .6rem; }
+.main-nav, .result-nav { padding: 5px; gap: 5px; margin-bottom: .65rem; border-radius: 13px; }
+.view-heading { margin-bottom: .45rem; }
+.view-heading h2 { font-size: 1.5rem; }
+.view-heading h2:focus-visible { outline-offset: 2px; }
+.screen-title { margin-bottom: .45rem; }
+.workspace { gap: 14px; }
+.home-safety { align-self: start; }
+.home-safety h2 { font-size: 1.65rem; margin-block: .35rem .55rem; }
+.safety-steps { gap: 6px; }
+.safety-steps li { padding: .4rem .55rem; }
+.gate { padding: .3rem .65rem .55rem; }
+.gate .choices { margin-block: .2rem .35rem; }
+.gate-state { padding: .35rem .5rem; }
+.entry-actions { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; align-items: stretch; }
+.entry-actions button { margin: 0; }
+.entry-actions .mic { min-height: 76px; font-size: 1.35rem; }
+.entry-actions .mic > .ui-icon { width: 1.4em; height: 1.4em; }
+.voice-panel h2 { font-size: 1.3rem; }
+.voice-status { margin-bottom: .35rem; }
+.privacy-callout { padding: .45rem .55rem; margin-bottom: .5rem; }
+.capture-meter { min-height: 80px; }
+.capture-orb { width: 52px; height: 52px; }
+.scenario-grid button { min-height: 76px; }
+.report-destination { padding: .6rem; }
+.handoff-link { padding: .4rem .6rem; margin-block: .3rem; }
+.family-actions { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; align-items: start; }
+.family-actions .handoff-link, .family-actions button { margin: 0; }
+.optional-gate { border: 1px solid var(--line); border-radius: 12px; padding: 0 .7rem; background: #f9faf5; }
+.optional-gate summary { min-height: 44px; }
+.optional-gate .gate { margin: .35rem 0 .6rem; }
+.context-gate { margin-top: 8px; }
+.utility-footer, .next-steps, .home-shortcuts { margin-block: 8px 12px; gap: 8px; }
+.app-footer { padding-block: .3rem; }
+@media (min-width: 820px) {
+  .workspace-split { grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr); gap: 18px; margin-bottom: 12px; }
+  .shell[data-view="case"][data-screen="home"] .home-safety { align-self: start; }
+  .entry-actions { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); }
+  .entry-actions:has(>button:only-child) { grid-template-columns: minmax(0,1fr); }
+  .family-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1100px) {
+  .topbar { display: grid; grid-template-columns: minmax(0,1fr) minmax(320px, .64fr); gap: 18px; align-items: center; border-bottom: 1px solid #bdcbc0; margin-bottom: 10px; padding-bottom: 10px; }
+  .topbar .brand { border: 0; padding: 0; margin: 0; }
+  .topbar .emergency { margin: 0; }
+  .topbar .emergency .ui-icon { margin: 0; }
+  .main-nav button { min-height: 56px; }
+  .assessment-grid { gap: 18px; }
+  .review-panel > button { width: auto; display: inline-flex; margin: 0 .4rem .4rem 0; }
+  .report-destinations { gap: 12px; }
+}
+@media (max-width: 440px) {
+  .shell { padding: 12px; }
+  .brand-mark { width: 44px; height: 44px; }
+  .entry-actions .mic { min-height: 76px; }
+  .main-nav button { padding: 6px 3px; }
+}
