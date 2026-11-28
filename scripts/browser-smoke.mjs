@@ -83,7 +83,15 @@ async function type(text){
   await evaluate('document.querySelector("#description").focus()');
   await send('Input.insertText',{text});
 }
-async function reset(){await click('नया मामला / सब साफ़ करें');await expectPage('document.querySelector("main").dataset.screen==="home"','Reset did not return home');}
+async function chooseCall(){
+  await clickSelector('[data-issue=call]');
+  await expectPage('document.querySelector("main").dataset.stage==="flow"&&Boolean(document.querySelector(".gate"))','Call journey missing');
+}
+async function resetToIssues(){
+  await click('नया मामला / सब साफ़ करें');
+  await expectPage('document.querySelector("main").dataset.stage==="issue"&&document.querySelector("main").dataset.screen==="home"&&!document.querySelector("[data-verdict],[data-transcript],[data-urgent]")','Reset did not clear incident and return to issues');
+}
+async function reset(){await resetToIssues();await chooseCall();}
 async function describe(text){
   await click('लिखकर बताइए');
   await expectPage('Boolean(document.querySelector("#description"))','Input unavailable');
@@ -144,7 +152,30 @@ try{
   });
   await send('Runtime.enable');await send('Network.enable');await send('Page.enable');
   await send('Page.navigate',{url:origin});
-  await expectPage('Boolean(document.querySelector("[data-app=ruko]"))','Actual Ruko UI did not render');
+  await expectPage('document.querySelector("main")?.dataset.stage==="age"','Age selection did not render');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-age-step]"))&&!document.querySelector(".voice-panel,.main-nav,[data-issue-step]")'),true,'Age step contains unrelated controls');
+  await assertLayout(320);
+  await evaluate('document.documentElement.style.fontSize="40px"');await assertLayout(320);
+  await evaluate('document.documentElement.style.fontSize=""');
+  // Financial help bypasses age completely; never wait for model readiness.
+  await click('पैसे भेज दिए या खाते से कटे?');
+  await expectPage('document.querySelector("main").dataset.stage==="flow"&&Boolean(document.querySelector("[data-urgent] [data-handoff=call]"))','Age step blocked emergency');
+  await resetToIssues();
+  await assertLayout(320);
+  await evaluate('document.documentElement.style.fontSize="40px"');await assertLayout(320);
+  await evaluate('document.documentElement.style.fontSize=""');
+  await clickSelector('[data-issue=loss]');
+  await expectPage('Boolean(document.querySelector("[data-urgent] [data-handoff=call]"))&&!document.querySelector("[data-verdict]")','Explicit loss did not route directly');
+  await resetToIssues();
+  await clickSelector('[data-issue=arrest]');
+  await expectPage('document.querySelector(".view-heading h2").textContent.includes("गिरफ्तारी")&&!document.querySelector("[data-verdict],[data-urgent]")','Arrest choice must personalize prompt, not fabricate a verdict');
+  await resetToIssues();await clickSelector('[data-issue=message]');
+  await expectPage('document.querySelector(".view-heading h2").textContent.includes("मैसेज")&&!document.querySelector("[data-verdict]")','Message prompt missing');
+  await resetToIssues();await chooseCall();
+  await assertLayout(1280);
+  assert.equal(await evaluate('document.querySelector(".view-heading h2").textContent.includes("कॉल")'),true);
+  assert.equal(await evaluate('document.querySelectorAll("[data-baseline] li").length'),3);
+  assert.equal(await evaluate('document.querySelector("#voice-status").textContent.includes("ऑनलाइन सेवा")&&document.querySelector("#privacy").textContent.includes("OTP")'),true,'Required pre-capture privacy notice missing');
   const contrast=await evaluate(`(()=>{
     const luminance=c=>{const n=c.match(/\\d+(?:\\.\\d+)?/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
     return Array.from(document.querySelectorAll('button')).filter(e=>!e.disabled&&e.getClientRects().length).map(e=>{const s=getComputedStyle(e);const a=luminance(s.color),b=luminance(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);});
@@ -471,6 +502,12 @@ try{
     window.Audio=class extends window.__rukoNativeAudio {
       constructor(...args){super(...args);window.__rukoMedia.push(this);}
     };
+    window.__rukoWarmups=[];
+    const NativeWorker=window.Worker;
+    window.Worker=class extends NativeWorker {
+      constructor(...args){super(...args);this.addEventListener('message',e=>{if(e.data?.warmup)window.__rukoWarmups.push(e.data.warmup);});}
+      postMessage(value,...rest){if(value?.kind==='warmup')window.__rukoWarmups.push('request');return super.postMessage(value,...rest);}
+    };
     window.__rukoSpeechAborts=0;
     class MockSpeech {
       constructor(){this.onresult=null;this.onerror=null;this.onend=null;window.__rukoSpeech=this;}
@@ -485,7 +522,16 @@ try{
     };
   `});
   await send('Page.reload',{ignoreCache:true});
-  await expectPage('Boolean(document.querySelector("[data-app=ruko]"))','Mocked voice app reload failed');
+  await expectPage('document.querySelector("main")?.dataset.stage==="age"','Mocked voice app reload failed');
+  assert.equal(await evaluate('window.__rukoSpeechStarts||0'),0,'Onboarding started microphone');
+  if(process.env.RUKO_REQUIRE_KOKORO==='1'){
+    await waitFor(()=>evaluate('window.__rukoWarmups.some(x=>x==="ready")'),'Silent startup Kokoro warm-up did not complete',350);
+    assert.equal(await evaluate('window.__rukoMedia.every(m=>m.paused)&&window.__rukoSpeechStarts===undefined'),true,'Warm-up started audio or microphone');
+    console.log('Silent Kokoro startup warm-up completed before age selection; no microphone or playback.');
+  }else assert.equal(await evaluate('window.__rukoWarmups.length'),0,'Missing-model build attempted warm-up');
+  await clickSelector('[data-age-choice="3"]');
+  await expectPage('document.querySelector("main").dataset.stage==="issue"&&!document.querySelector(".voice-panel")','Age choice did not open problem selector');
+  await chooseCall();
   await click('बोलिए');
   await expectPage('document.activeElement.classList.contains("gate")','Voice gate bypassed on reload');
   await click('नहीं / कॉल काट दी');

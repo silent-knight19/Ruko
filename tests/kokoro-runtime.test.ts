@@ -103,7 +103,7 @@ describe('runtime-only Kokoro speech',()=>{
     x.respond({ok:true,request:x.requests[0],wav:wav()});await Promise.resolve();s.media.finish();s.c.stop();
     expect(x.terminated).toBe(true);
   });
-  it('does not load a model before the call gate and drops cancelled or superseded worker responses',()=>{
+  it('does not synthesize before the call gate and drops cancelled or superseded worker responses',()=>{
     const s=setup();s.block();s.c.start(['stop_first'],s.gate,token);expect(s.workers).toHaveLength(0);
     const x=setup();x.c.start(['stop_first'],x.gate,token);
     const old=x.workers[0]!;x.c.start(['route_loss'],x.gate,{...token,generation:8});
@@ -120,6 +120,47 @@ describe('runtime-only Kokoro speech',()=>{
       x.respond({ok:true,request:x.requests[0],wav:new ArrayBuffer(50)});expect(s.statuses.at(-1)).toBe('failed');
       s.c.start(['stop_first'],s.gate,token);vi.advanceTimersByTime(8000);expect(s.statuses.at(-1)).toBe('failed');expect(s.workers[2]!.terminated).toBe(true);
       expect(s.media.plays).toEqual([]);
+    }finally{vi.useRealTimers();}
+  });
+});
+
+describe('silent startup warm-up',()=>{
+  it('prepares only the model, survives routine entry and reuses the same worker after explicit permission',()=>{
+    const s=setup();s.c.warmup();s.c.warmup();const w=s.workers[0]!;
+    expect(s.workers).toHaveLength(1);expect(w.requests).toEqual([{kind:'warmup'}]);expect(s.media.plays).toEqual([]);
+    w.respond({warmup:'ready'});s.c.pauseForInput();
+    expect(w.terminated).toBe(false);expect(s.statuses).toEqual([]);
+    s.c.start(['stop_first'],s.gate,token);
+    expect(s.workers).toHaveLength(1);expect(w.requests.at(-1)).toEqual({...token,clip:'stop_first',segment:0});
+    expect(s.media.plays).toEqual([]);s.c.dispose();
+  });
+  it('promotes a pending warm-up without a second worker or extending the eight-second deadline',()=>{
+    vi.useFakeTimers();
+    try{
+      const s=setup();s.c.warmup();const w=s.workers[0]!;
+      s.c.pauseForInput();s.c.start(['stop_first'],s.gate,token);
+      expect(w.requests).toEqual([{kind:'warmup'}]);expect(s.workers).toHaveLength(1);
+      vi.advanceTimersByTime(6000);w.respond({warmup:'ready'});
+      expect(w.requests.at(-1)).toEqual({...token,clip:'stop_first',segment:0});
+      vi.advanceTimersByTime(2000);expect(w.terminated).toBe(true);expect(s.statuses.at(-1)).toBe('failed');expect(s.media.plays).toEqual([]);
+    }finally{vi.useRealTimers();}
+  });
+  it('hard stop, denied permission, or stale warm-up cannot synthesize',()=>{
+    const s=setup();s.c.warmup();const w=s.workers[0]!;const late=w.onmessage as (event:MessageEvent)=>void;
+    s.c.stop();late(new MessageEvent('message',{data:{warmup:'ready'}}));
+    expect(w.terminated).toBe(true);expect(s.media.plays).toEqual([]);
+    s.c.warmup();s.block();s.c.start(['stop_first'],s.gate,token);
+    expect(s.workers[1]!.requests).toEqual([{kind:'warmup'}]);expect(s.workers[1]!.terminated).toBe(true);expect(s.media.plays).toEqual([]);
+  });
+  it('bounds idle model retention and silently falls back after background failure or timeout',()=>{
+    vi.useFakeTimers();
+    try{
+      const s=setup();s.c.warmup();const w=s.workers[0]!;vi.advanceTimersByTime(30000);
+      expect(w.terminated).toBe(true);expect(s.statuses).toEqual([]);
+      s.c.warmup();const ready=s.workers[1]!;ready.respond({warmup:'ready'});vi.advanceTimersByTime(30000);
+      expect(ready.terminated).toBe(true);expect(s.media.plays).toEqual([]);
+      s.c.warmup();const failed=s.workers[2]!;failed.respond({warmup:'failed'});expect(failed.terminated).toBe(true);
+      s.c.start(['stop_first'],s.gate,token);expect(s.workers[3]!.requests).toEqual([{...token,clip:'stop_first',segment:0}]);s.c.dispose();
     }finally{vi.useRealTimers();}
   });
 });
