@@ -8,7 +8,7 @@ Phase 1 foundation candidate: a static Hindi safety shell, not a working scam de
 
 ## Evaluator startup (verification pending)
 
-Requires Docker with Compose v2 and network access for initial package/image downloads. No credentials or .env are required. Once the npm-generated lockfile is committed:
+Requires Docker with Compose v2 and network access for initial package/image downloads. No credentials or .env are required. Start with:
 
 ```sh
 docker compose up --build

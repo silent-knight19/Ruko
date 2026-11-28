@@ -27,14 +27,6 @@ jobs:
           node --version
           npm --version
           uname -m
-      - name: Generate missing lockfile (temporary bootstrap; fails until committed)
-        if: ${{ hashFiles('package-lock.json') == '' }}
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          sha256sum package-lock.json
-          base64 -w 1024 package-lock.json | sed 's/^/RUKO_LOCK_CHUNK:/'
-          echo 'Commit the npm-generated lockfile and remove this temporary step.'
-          exit 1
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
