@@ -569,6 +569,52 @@ try{
   await goView('case');
   assert.equal(await evaluate('window.__rukoSpeechStarts'),starts,'View return or handoff auto-resumed capture');
   assert.equal(await evaluate('document.querySelector("main").dataset.screen'),'input');
+  // Context integration uses real UI and a synthetic in-page fetch mock.
+  // No provider call is made. First exercise the actual static disabled path.
+  await reset();await click('नहीं / कॉल काट दी');await describe('Someone sent a link');
+  await clickSelector('[data-ai-open]');
+  await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="unavailable"','Default static AI must be unavailable');
+  await reset();await click('नहीं / कॉल काट दी');
+  await evaluate(`(()=>{const native=window.fetch.bind(window);window.__aiRequests=[];window.__aiMode='normal';window.__aiAborts=0;
+    window.fetch=(path,init={})=>{
+      if(path==='/api/context/capabilities')return Promise.resolve(new Response(JSON.stringify({version:'1',enabled:true,mode:'synthetic-only',providers:['groq','gemini']}),{headers:{'content-type':'application/json'}}));
+      if(path!=='/api/context/extract')return native(path,init);
+      const req=JSON.parse(init.body);window.__aiRequests.push(req);
+      const respond=()=>new Response(JSON.stringify({ok:true,requestId:req.requestId,provider:req.providerOrder.at(-1),extraction:{version:'1',candidates:[{clauseId:'c1',quote:'sent a link',behavior:'SUSPICIOUS_LINK_REQUEST',actor:'CALLER',assertion:'AFFIRMED_REQUEST'}]}}),{headers:{'content-type':'application/json'}});
+      init.signal.addEventListener('abort',()=>window.__aiAborts++,{once:true});
+      if(window.__aiMode==='hold')return new Promise(resolve=>{window.__aiResolve=()=>resolve(respond());});
+      return Promise.resolve(respond());
+    };return true;})()`);
+  await describe('Someone sent a link');
+  assert.equal(await evaluate('window.__aiRequests.length'),0,'AI request before user consent');
+  await clickSelector('[data-ai-open]');
+  await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="preview"','AI preview missing');
+  assert.equal(await evaluate('window.__aiRequests.length'),0);
+  assert.equal(await evaluate('document.querySelector("[data-ai-send]").disabled'),true);
+  const displayed=await evaluate('Array.from(document.querySelectorAll("[data-ai-preview] li")).map(e=>e.textContent)');
+  await clickSelector('[data-ai-choice="groq,gemini"]');await clickSelector('[data-ai-send]');
+  await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="proposal"','Grounded AI question missing');
+  const approved=await evaluate('window.__aiRequests[0]');
+  assert.deepEqual(approved.clauses.map(c=>c.text),displayed);
+  assert.deepEqual(approved.providerOrder,['groq','gemini']);
+  assert.equal(await evaluate('document.querySelector("[data-verdict]").dataset.verdict'),'UNCLEAR');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
+  await clickSelector('[data-ai-answer=yes]');
+  await expectPage('document.querySelector("[data-verdict]").dataset.verdict==="POSSIBLY_SCAM"&&Boolean(document.querySelector("[data-context-confirmed]"))','Confirmed context did not update verdict');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
+  await reset();await click('नहीं / कॉल काट दी');await describe('Someone sent a link');
+  await clickSelector('[data-ai-open]');
+  await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="preview"','AI preview unavailable');
+  await evaluate('window.__aiMode="hold"');
+  await clickSelector('[data-ai-choice=groq]');await clickSelector('[data-ai-send]');
+  await expectPage('window.__aiRequests.length===2&&document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="pending"','Pending request missing');
+  const beforeAbort=await evaluate('window.__aiAborts');
+  await reset();
+  await evaluate('window.__aiResolve();true');
+  await expectPage('window.__aiAborts>'+beforeAbort+'&&document.querySelector("main").dataset.screen==="home"&&!document.querySelector("[data-context-confirmed],[data-ai-phase]")','Reset failed to invalidate pending AI');
+  await click('नहीं / कॉल काट दी');await describe('Caller asked for my bank OTP');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-ai-open]"))'),false,'VLS offered optional AI');
+  await reset();
   // Asset-bearing acceptance uses real Chrome media. The microphone stream
   // is still mocked; direct asset probes are muted and accelerated, not
   // evidence of pronunciation or physical sound output.
@@ -635,7 +681,7 @@ try{
   }
   assert.deepEqual(external,[],'Unexpected external request');
   assert.deepEqual(errors,[],'Browser runtime/console errors');
-  console.log('Browser smoke passed: focused navigation, draft/answer retention, emergency availability across views, typed/scenario parity, gate, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
+  console.log('Browser smoke passed: AI consent/grounding/stale reset (mock provider), focused navigation, draft/answer retention, emergency availability across views, typed/scenario parity, gate, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
 }finally{
   socket?.close();
   browser.kill('SIGTERM');

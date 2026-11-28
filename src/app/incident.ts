@@ -18,6 +18,7 @@ export interface IncidentDescription {
   readonly source: InputSource;
   readonly confirmed: boolean;
   readonly clarification: ClarificationFact | null;
+  readonly context?: Readonly<{questionUsed:boolean;proposalRevision:number|null;confirmedLink:boolean}>;
 }
 export interface IncidentState {
   readonly sessionId: number;
@@ -51,6 +52,8 @@ export type IncidentEvent =
       readonly sanitized: SanitizedDescription; readonly analysis: AnalysisResult }
   | { readonly type: 'confirm-description'; readonly token: RevisionToken }
   | { readonly type: 'clarify-risk'; readonly token: RevisionToken; readonly fact: ClarificationFact; readonly analysis: AnalysisResult }
+  | { readonly type: 'offer-context-link'; readonly token: RevisionToken }
+  | { readonly type: 'answer-context-link'; readonly token: RevisionToken; readonly answer: QuestionAnswer }
   | { readonly type: 'answer-harm'; readonly kind: HarmKind; readonly answer: QuestionAnswer }
   | { readonly type: 'correct-harm'; readonly kind: HarmKind; readonly answer: QuestionAnswer }
   | { readonly type: 'eligibility'; readonly eligibility: ReportingEligibility }
@@ -86,8 +89,19 @@ export function isCurrentPlayback(state: IncidentState, token: OperationToken): 
   return sameRevision(state, token) && state.playbackGeneration === token.generation &&
     incidentAudioPlan(state).length > 0;
 }
+export function effectiveAnalysis(state:IncidentState):AnalysisResult|null{
+  const d=state.description;
+  if(!d)return null;
+  return d.context?.confirmedLink?{...d.analysis,risk:d.analysis.risk==='UNCLEAR'?'POSSIBLY_SCAM':d.analysis.risk,suspectedCommunication:true}:d.analysis;
+}
+export function canUseContext(state:IncidentState):boolean{
+  const d=state.description;
+  return Boolean(d&&d.source!=='scenario'&&d.analysis.risk!=='VERY_LIKELY_SCAM'&&!d.context?.confirmedLink&&
+    state.visible&&state.callStatus==='inactive'&&state.recognition==='idle'&&
+    (state.screen==='review-result'||state.screen==='clarification')&&incidentGuidance(state).harm.modules.length===0);
+}
 export function incidentGuidance(state: IncidentState) {
-  return deriveGuidance({ analysis: state.description?.analysis ?? null,
+  return deriveGuidance({ analysis: effectiveAnalysis(state), confirmedContextLink:state.description?.context?.confirmedLink===true,
     description: state.description?.sanitized ?? null, answers: state.answers, corrections: state.corrections,
     priorAnswers: state.priorAnswers,
     eligibility: state.eligibility, emergency: state.emergency });
@@ -189,6 +203,17 @@ export function incidentReducer(state: IncidentState, event: IncidentEvent): Inc
           state.description.clarification !== null || state.description.analysis.clarification !== event.fact.question) return state;
       return resultScreen({ ...invalidate(state), description: { ...state.description,
         analysis: event.analysis, clarification: event.fact } });
+    case 'offer-context-link': {
+      const d=state.description;
+      if(!d||!sameRevision(state,event.token)||!canUseContext(state)||d.clarification!==null||d.analysis.clarification!==null||d.context?.questionUsed)return state;
+      return {...state,description:{...d,context:{questionUsed:true,proposalRevision:state.revision,confirmedLink:false}}};
+    }
+    case 'answer-context-link': {
+      const d=state.description;
+      if(!d||!sameRevision(state,event.token)||!canUseContext(state)||d.context?.proposalRevision!==state.revision||
+        !d.context.questionUsed||d.clarification!==null||d.analysis.clarification!==null)return state;
+      return resultScreen({...invalidate(state),description:{...d,context:{questionUsed:true,proposalRevision:null,confirmedLink:event.answer==='yes'}}});
+    }
     case 'answer-harm': {
       const previous = state.answers[event.kind];
       if (previous === event.answer) return state;

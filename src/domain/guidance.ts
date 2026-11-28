@@ -19,6 +19,7 @@ export interface HarmRoute {
 }
 export interface GuidanceInput {
   readonly analysis: AnalysisResult | null;
+  readonly confirmedContextLink?: boolean;
   readonly description: SanitizedDescription | null;
   readonly answers: HarmAnswers;
   readonly corrections: HarmCorrections;
@@ -185,7 +186,7 @@ export function deriveGuidance(input: GuidanceInput): Guidance {
   }
   const replayableClips = harm.modules.length > 0 ? playlist :
     [...new Set<ClipId>(['stop_first', ...playlist, ...secondaryPlaybooks.map(p => PLAYBOOK_CLIP[p])])];
-  const linkAdvice=harm.modules.length===0&&input.analysis?.evidence.some(e=>e.indicator==='suspicious-link')===true;
+  const linkAdvice=harm.modules.length===0&&(input.confirmedContextLink===true||input.analysis?.evidence.some(e=>e.indicator==='suspicious-link')===true);
   return { harm, actions: [...actions], primaryPlaybook, secondaryPlaybooks, linkAdvice, reporting,
     offerExposureQuestion, playlist, replayableClips };
 }

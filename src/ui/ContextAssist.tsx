@@ -1,0 +1,96 @@
+import { useEffect,useRef,useState } from 'react';
+import { canUseContext,revisionToken } from '../app/incident';
+import type { IncidentEvent,IncidentState } from '../app/incident';
+import { getCapabilities,extractContext } from '../ai/client';
+import { preparePreview } from '../ai/privacy';
+import { mergeContext,LINK_QUESTION } from '../ai/merge';
+import type { ApprovedClause,Provider } from '../ai/contract';
+import type { ContextOwnership,ContextToken } from '../ai/ownership';
+import type { QuestionAnswer } from '../domain/types';
+import { ANSWER } from '../content/hindi';
+type Phase='idle'|'checking'|'preview'|'pending'|'proposal'|'done'|'unavailable'|'cancelled';
+const NAME:Record<Provider,string>={groq:'Groq',gemini:'Gemini'};
+export function ContextAssist({state,current,owner,dispatch}:{state:IncidentState;current:()=>IncidentState;owner:ContextOwnership;dispatch:(event:IncidentEvent)=>void}){
+  const [phase,setPhase]=useState<Phase>('idle');
+  const [preview,setPreview]=useState<readonly ApprovedClause[]>([]);
+  const [providers,setProviders]=useState<readonly Provider[]>([]);
+  const [selection,setSelection]=useState<readonly Provider[]>([]);
+  const [notice,setNotice]=useState('');
+  const operation=useRef<ContextToken|null>(null);
+  const proposalHeading=useRef<HTMLHeadingElement>(null);
+  const clearPreview=()=>{setPreview([]);setProviders([]);setSelection([]);};
+  const permitted=(token:ContextToken)=>document.visibilityState==='visible'&&canUseContext(current())&&owner.current(token,revisionToken(current()));
+  useEffect(()=>()=>{if(operation.current)owner.cancel(operation.current);},[owner]);
+  useEffect(()=>{if(phase==='proposal')proposalHeading.current?.focus();},[phase]);
+  function finish(next:Phase,message:string){
+    clearPreview();setNotice(message);setPhase(next);
+  }
+  async function open(){
+    const now=current();
+    if(!canUseContext(now)||document.visibilityState!=='visible'||!now.description)return;
+    const clauses=preparePreview(now.description.sanitized);
+    if(!clauses){finish('unavailable','यह विवरण AI को भेजने योग्य नहीं है। ऊपर की सलाह उपलब्ध है।');return;}
+    const active=owner.open(revisionToken(now));
+    if(!active){finish('unavailable','इस विवरण की AI जाँच सीमा पूरी हुई। ऊपर की सलाह अपनाएँ।');return;}
+    operation.current=active.token;setPhase('checking');
+    const caps=await getCapabilities(active.signal);
+    if(!permitted(active.token))return;
+    if(!caps.enabled){finish('unavailable','AI जाँच अभी उपलब्ध नहीं है। स्थानीय सलाह उपलब्ध है।');return;}
+    setPreview(clauses);setProviders(caps.providers);setSelection([]);setNotice('');setPhase('preview');
+  }
+  async function submit(){
+    const token=operation.current,now=current();
+    if(!token||phase!=='preview'||!permitted(token)||!now.description||selection.length===0||
+      selection.some(p=>!providers.includes(p)))return;
+    const exact=preparePreview(now.description.sanitized);
+    if(!exact||JSON.stringify(exact)!==JSON.stringify(preview)){finish('unavailable','विवरण बदल गया। फिर से जाँचें।');return;}
+    let requestId:string;
+    try{requestId=crypto.randomUUID();}catch{finish('unavailable','AI जाँच अभी उपलब्ध नहीं है।');return;}
+    const signal=owner.send(token,revisionToken(now));
+    if(!signal)return;
+    setPhase('pending');
+    const snapshot=preview,order=selection;
+    const result=await extractContext({version:'1',requestId,clauses:snapshot,consent:true,providerOrder:order},signal);
+    if(!permitted(token))return;
+    if(!result.ok){finish('unavailable',result.error==='blocked'?'AI केवल पहले से तय काल्पनिक परीक्षण विवरण स्वीकार करता है। स्थानीय सलाह अपनाएँ।':'AI जाँच अभी उपलब्ध नहीं है। ऊपर की सलाह अपनाएँ।');return;}
+    const d=current().description;
+    if(!d)return;
+    const decision=mergeContext(d.analysis,result.extraction,snapshot,{urgent:false,questionUsed:Boolean(d.clarification||d.context?.questionUsed)});
+    if(decision.question==='link-request'){
+      dispatch({type:'offer-context-link',token:revisionToken(current())});
+      if(!permitted(token)||current().description?.context?.proposalRevision!==token.revision)return;
+      finish('proposal',NAME[result.provider]+' की सुझाई बात — पुष्टि करें');return;
+    }
+    finish('done',NAME[result.provider]+': '+(decision.template?'संदर्भ जाँच ने ऊपर की सावधानी की सलाह का समर्थन किया।':'AI से कोई नई पुष्ट बात नहीं मिली। ऊपर की सलाह अपनाएँ।'));
+  }
+  function answer(value:QuestionAnswer){
+    const token=operation.current;
+    if(!token||phase!=='proposal'||!permitted(token))return;
+    dispatch({type:'answer-context-link',token:revisionToken(current()),answer:value});
+  }
+  function cancel(){
+    if(phase==='proposal'){answer('unknown');return;}
+    if(operation.current)owner.cancel(operation.current);
+    operation.current=null;finish('cancelled','AI जाँच रद्द की गई। स्थानीय सलाह उपलब्ध है।');
+  }
+  const orders:readonly Provider[][]=providers.length===2?[[providers[0]!] ,[providers[1]!],[providers[0]!,providers[1]!],[providers[1]!,providers[0]!]]:providers.map(p=>[p]);
+  return <section className="panel context-panel" data-ai-phase={phase} aria-labelledby="context-title">
+    <h2 id="context-title">अतिरिक्त AI संदर्भ जाँच</h2>
+    <p>वैकल्पिक · अभी केवल तय काल्पनिक परीक्षणों के लिए। जरूरी सलाह AI के बिना उपलब्ध है।</p>
+    {(phase==='idle'||phase==='cancelled')&&<button type="button" className="secondary" data-ai-open onClick={()=>void open()}>AI से और समझें</button>}
+    {(phase==='checking'||phase==='pending')&&<p role="status">{phase==='checking'?'AI उपलब्धता देख रहे हैं।':'AI संदर्भ देख रहा है — जरूरी सलाह अभी उपलब्ध है।'}</p>}
+    {phase==='preview'&&<>
+      <p>नीचे दिखाया गया सीमित विवरण ही चुनी गई ऑनलाइन सेवा को भेजा जाएगा। निजी जानकारी न भेजें। मुफ्त सेवा डेटा का इस्तेमाल कर सकती है।</p>
+      <ul className="context-preview" data-ai-preview>{preview.map(c=><li key={c.id}>{c.text}</li>)}</ul>
+      <fieldset><legend>ऑनलाइन सेवा चुनें</legend><div className="choices">
+        {orders.map(order=><button key={order.join(',')} type="button" data-ai-choice={order.join(',')} aria-pressed={selection.join(',')===order.join(',')} onClick={()=>setSelection(order)}>{order.map(p=>NAME[p]).join(' → ')}</button>)}
+      </div></fieldset>
+      <p>दो सेवाएँ चुनने पर पहली उपलब्ध न हो तो यही विवरण दूसरी सेवा को भी भेजा जा सकता है।</p>
+      <button type="button" className="primary" data-ai-send disabled={selection.length===0} onClick={()=>void submit()}>यह विवरण भेजें</button>
+    </>}
+    {phase==='proposal'&&<><h3 ref={proposalHeading} tabIndex={-1}>{LINK_QUESTION}</h3><div className="choices">{(['yes','no','unknown'] as const).map(v=><button type="button" key={v} data-ai-answer={v} onClick={()=>answer(v)}>{ANSWER[v]}</button>)}</div></>}
+    {['checking','preview','pending','proposal'].includes(phase)&&<button type="button" className="secondary" data-ai-cancel onClick={cancel}>बिना AI के जारी रखें</button>}
+    {notice&&<p role="status" data-ai-notice>{notice}</p>}
+    {state.description?.context?.questionUsed&&phase==='idle'&&<p>इस विवरण के लिए अतिरिक्त सवाल पहले दिखाया जा चुका है।</p>}
+  </section>;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { initialIncident, incidentReducer, incidentGuidance, incidentAudioPlan, isCurrentPlayback, playbackToken, isCurrentRecognition, recognitionToken, revisionToken } from '../app/incident';
+import { initialIncident, incidentReducer, incidentGuidance, canUseContext, incidentAudioPlan, isCurrentPlayback, playbackToken, isCurrentRecognition, recognitionToken, revisionToken } from '../app/incident';
 import { descriptionEvent, editDraft, emptyDraft } from '../app/description';
 import { analyze } from '../domain/analyze';
 import { SpeechCapture, browserRecognitionFactory, speechAvailability } from '../voice/speech';
@@ -15,6 +15,8 @@ import { AudioController } from '../audio/controller';
 import type { AudioStatus } from '../audio/controller';
 import type { ClipId } from '../content/contracts';
 import { Icon, VoiceBars } from './Visuals';
+import { ContextAssist } from './ContextAssist';
+import { ContextOwnership } from '../ai/ownership';
 
 const URGENT_AUDIO_LABEL: Partial<Record<ClipId,string>>={
   route_device:'फोन की सुरक्षा', route_loss:'पैसों की मदद', route_exposure:'बैंक की जानकारी की सुरक्षा',
@@ -49,6 +51,7 @@ export function App() {
   const captureRef=useRef<SpeechCapture|null>(null);
   const captureToken=useRef<OperationToken|null>(null);
   const stateRef=useRef<IncidentState>(state);
+  const contextOwner=useRef(new ContextOwnership());
   useLayoutEffect(()=>{stateRef.current=state;},[state]);
   // Synchronously invalidate browser ownership before React applies the
   // corresponding reducer event; prevents late recognition callbacks racing a
@@ -59,6 +62,7 @@ export function App() {
     // An ignored/no-op event must not cancel a live browser operation or
     // clear continuation ownership while the reducer still considers it valid.
     if(next===current)return;
+    if(next.revision!==current.revision||next.sessionId!==current.sessionId)contextOwner.current.invalidate();
     if(['reset','navigate','emergency','set-call-status','visibility','external-handoff','describe'].includes(event.type) ||
        (event.type!=='recognition-ended' && current.recognition!=='idle' && next.recognitionGeneration!==current.recognitionGeneration)){
       captureRef.current?.cancel();
@@ -106,6 +110,7 @@ export function App() {
     else if(state.sessionId>1)brandTitle.current?.focus();
   },[state.screen,state.sessionId,currentView]);
   useEffect(()=>{
+    const ownedContext=contextOwner.current;
     const media=new Audio();
     media.preload='none';
     audioRef.current=new AudioController(media,clipSource,setAudioStatus);
@@ -152,6 +157,7 @@ export function App() {
     window.addEventListener('pagehide',onPageHide);
     onVisibility();
     return ()=>{
+      ownedContext.invalidate();
       audioRef.current?.dispose();audioRef.current=null;
       document.removeEventListener('visibilitychange',onVisibility);
       window.removeEventListener('pagehide',onPageHide);
@@ -188,6 +194,7 @@ export function App() {
     // explicit continuation retains finalized segments from the last instance.
     const next=incidentReducer(current,{type:'start-recognition'});
     if(next===current)return;
+    contextOwner.current.invalidate();
     audioRef.current?.stop();
     captureToken.current=recognitionToken(next);
     stateRef.current=next;
@@ -349,6 +356,7 @@ export function App() {
       {!guidance.harm.modules.length&&<Prevention guidance={guidance}/>}
     </div>}
     {onCase&&isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
+    {onCase&&isResult&&canUseContext(state)&&<ContextAssist key={state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
     {onCase&&isResult&&<div className="next-steps">
       <button type="button" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>
       <button type="button" className="secondary" onClick={()=>changeView('report')}>रिपोर्ट करने के विकल्प<Icon name="arrow"/></button>

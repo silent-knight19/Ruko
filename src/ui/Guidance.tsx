@@ -6,7 +6,7 @@ import type { ActionId } from '../content/contracts';
 import type { Guidance } from '../domain/guidance';
 import type { HarmKind, QuestionAnswer, Risk } from '../domain/types';
 import { analyze } from '../domain/analyze';
-import { revisionToken } from '../app/incident';
+import { effectiveAnalysis, revisionToken } from '../app/incident';
 import type { IncidentEvent, IncidentState } from '../app/incident';
 import { ActionList, ReportingEligibilityPanel, GeneralReporting } from './Handoffs';
 import { Icon } from './Visuals';
@@ -29,11 +29,12 @@ export function Urgent({guidance,example}:{guidance:Guidance;example:boolean}) {
 export function Verdict({state}:{state:IncidentState}) {
   const d=state.description;
   if(!d)return null;
-  const risk:Risk=d.analysis.risk;
+  const risk:Risk=effectiveAnalysis(state)?.risk??d.analysis.risk;
   return <section className={'panel verdict '+risk.toLowerCase()} aria-labelledby="result-title" data-verdict={risk}>
     <p className="section-kicker"><Icon name={risk==='UNCLEAR'?'info':'alert'}/>{d.confirmed?'आपने विवरण की पुष्टि की':'प्रारंभिक आकलन — विवरण सुधार सकते हैं'}</p>
     <h2 id="result-title" tabIndex={-1}>{VERDICT[risk]}</h2>
     <p>यह बताए गए विवरण का आकलन है, कॉल करने वाले की पहचान की पुष्टि नहीं।</p>
+    {d.context?.confirmedLink&&<p data-context-confirmed>आपकी पुष्टि: कॉल करने वाले ने भेजा हुआ लिंक खोलने को कहा। इस आधार पर अतिरिक्त सावधानी की सलाह है।</p>}
     {risk==='UNCLEAR'&&<p>सलाह संदिग्ध माँगों के लिए है। सामान्य डिलीवरी या अपने आधिकारिक संपर्क से जाँचे हुए लेन-देन पर पूरी रोक नहीं है।</p>}
     {d.analysis.evidence.length>0?<ul className="evidence-list" aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
       <li key={e.indicator}><strong>{INDICATOR[e.indicator]}:</strong> {d.sanitized.text.slice(e.span.start,e.span.end).slice(0,180)}</li>)}</ul>:
