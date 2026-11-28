@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { descriptionEvent, editDraft, emptyDraft } from '../src/app/description';
+import { initialIncident, incidentReducer, incidentGuidance } from '../src/app/incident';
+import { SCENARIOS } from '../src/content/hindi';
+import { MASK } from '../src/domain/sanitize';
+
+describe('typed boundary',()=>{
+  it.each(SCENARIOS)('$id: scenario and typed use identical analysis',scenario=>{
+    const state=initialIncident();
+    const draft=editDraft(scenario.text,emptyDraft());
+    const typed=descriptionEvent(state,draft,'typed');
+    const example=descriptionEvent(state,draft,'scenario');
+    if(typed?.type!=='describe'||example?.type!=='describe')throw Error('Missing result');
+    expect(typed.analysis).toEqual(example.analysis);
+    expect(incidentGuidance(incidentReducer(state,typed))).toEqual(incidentGuidance(incidentReducer(state,example)));
+  });
+  it('empty input cannot return a verdict',()=>{
+    expect(descriptionEvent(initialIncident(),editDraft(' ',emptyDraft()),'typed')).toBeNull();
+  });
+  it('paste and subsequent secret fragments remain masked',()=>{
+    const d=editDraft('Bank OTP 849201',emptyDraft());
+    expect(d.text).toContain(MASK);expect(d.text).not.toContain('849201');
+    const next=editDraft(d.text+'9',d);
+    expect(next.text).toBe(d.text);
+    expect(next.masks).toEqual(d.masks);
+    const pass=editDraft('Bank password: synthetic',emptyDraft());
+    expect(editDraft(pass.text+'Suffix!',pass).text).toBe(pass.text);
+  });
+  it('edit does not retain stale positive evidence',()=>{
+    const state=initialIncident();
+    const first=descriptionEvent(state,editDraft('OTP मांगा',emptyDraft()),'typed');
+    if(first===null)throw Error('Missing initial result');
+    const result=incidentReducer(state,first);
+    const second=descriptionEvent(result,editDraft('OTP नहीं मांगा',emptyDraft()),'typed');
+    if(second===null)throw Error('Missing corrected result');
+    expect(incidentReducer(result,second).description?.analysis.risk).toBe('UNCLEAR');
+  });
+});

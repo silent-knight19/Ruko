@@ -4,9 +4,9 @@ A Hindi-first, voice-in/voice-out scam intervention and emergency action compani
 
 ## Status
 
-Phase 1 foundation candidate: a static Hindi safety shell, not a working scam detector. Voice, typed analysis, scenarios and audio are not implemented yet. Do not use this unfinished prototype for real incidents.
+Phase 1 typed prototype: Hindi typed descriptions and three labelled examples use the same local deterministic analyzer. Emergency text, harm questions and editable masked review are available. Voice, audio and external handoff controls are not yet implemented. This is cautious guidance, not a caller verification service.
 
-## Evaluator startup (verification pending)
+## Evaluator startup
 
 Requires Docker with Compose v2 and network access for initial package/image downloads. No credentials or .env are required. Start with:
 
@@ -27,6 +27,7 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:e2e # requires Chrome/Chromium and the running Compose app at localhost:3000
 ```
 
 The production build uses Node 24.22.1 and nginx 1.30.8 Alpine. Docker and CI checks must pass before this increment merges; see the engineering ledger and PR evidence.

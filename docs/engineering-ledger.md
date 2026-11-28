@@ -7,8 +7,8 @@ Date: 28 November 2026 (IST). Product and safety scope remains frozen.
 | B00 | Completed | Root commit 42c9948c0796c596a7e5d4bf14934bb8e9a5a880; README only; verified main, public metadata and zero parents |
 | P1-01 | Merged | PR #1; main 2d57dd6e8fdf83e92b1de1cd61e909ffef554777; main CI run 46124760591 quality and docker-smoke passed |
 | P1-02 | Merged | PR #2; main 434ab108e889d336230fbb3f59d4fe3463a11b91; main CI 46125153708 passed |
-| P1-03 | In progress | Contextual analysis and frozen regression oracle |
-| P1-04 | Planned | Typed journey |
+| P1-03 | Merged | PR #3; main 343a7bc17ed200171f2194f552f2d608a7a4869e; main CI 46126779754 passed |
+| P1-04 | In progress | Typed journey and actual Chromium browser smoke |
 | P2-01–03 | Planned | Speech, local Hindi audio, handoffs |
 | P3-01 | Planned | Release acceptance |
 | P4 | Planned | Submission package |
@@ -34,3 +34,5 @@ P1-03 initial CI 46125554702: TypeScript passed; lint failed on doubled literal 
 P1-03 CI 46125730112: Docker smoke passed, strict typecheck passed; lint failed on a redundant hyphen escape in the continuation character class. Fixed without changing lint policy. Review also found caller speech could be mistaken for completed credential disclosure, self-asserted official support could suppress unsolicited-app evidence, and explicit alphanumeric password assignments were unmasked. Added targeted regressions and actor-specific clause splitting. These are development regressions, not independent evaluation. Current verification required before merge.
 
 CI 46126649590 quality passed 403 tests, build, audit (0 reported vulnerabilities) on cfbbda41a12f119c98815cc2aa5500b1c1884280. Final review: explicit assigned passwords containing internal punctuation must be redacted as a whole, and ordinary user-initiated app use is not sufficient for suspicious-app/device harm. Added narrowly scoped boundary fixes and regressions; no changes to frozen oracle. Reverify all checks on the new head.
+
+P1-04 task card: Phase 0 §§5–6, 9, 10; rulebook §12.3; G02/G06/G08/G10 incremental. Base 343a7bc17ed200171f2194f552f2d608a7a4869e. Two-hour planned allocation. Implement Hindi mobile-first typed input, call gate, three labelled examples, review/edit and one clarification, harm-first additive guidance and always-visible emergency, family preview. No media APIs or external actions until P2; no dependencies added. Acceptance: same sanitized analyzer, no empty verdict, no secret in displayed state, correction/reset, no unsafe control activation, exactly three baseline actions + one tailored in ordinary result, urgent actions uncapped; real browser interaction/320px/reflow/keyboard tests plus existing CI. Chromium DevTools Protocol harness uses runner-installed Chrome rather than adding a dependency; verify actual browser executable/version. Device voice, clips, links and manual Hindi/device checks remain pending.

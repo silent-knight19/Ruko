@@ -13,7 +13,7 @@ export default [
     files: ['scripts/**/*.mjs'],
     ...js.configs.recommended,
     languageOptions: {
-      globals: { fetch: 'readonly', AbortSignal: 'readonly', URL: 'readonly', setTimeout: 'readonly', console: 'readonly' },
+      globals: { fetch: 'readonly', AbortSignal: 'readonly', URL: 'readonly', setTimeout: 'readonly', console: 'readonly', process: 'readonly', WebSocket: 'readonly', clearTimeout: 'readonly' },
     },
   },
   {
