@@ -54,7 +54,7 @@ function secretKind(left: string, right: string): MaskKind | null {
 export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): SanitizedSegment {
   const text = normalizeDigits(raw);
   const replacements: Replacement[] = [];
-  const onlyFragments=(value:string)=>value.replace(NUMBER_WORDS,'').replace(/[\d\s,\-]/gu,'').length===0;
+  const onlyFragments=(value:string)=>value.replace(NUMBER_WORDS,'').replace(/[\d\s,-]/gu,'').length===0;
   const pendingAt=(start:number)=>options.pending&&onlyFragments(text.slice(0,start))?options.pending:null;
   const add = (start: number,end: number,kind: MaskKind,replacement?: string) => {
     if (start >= end || replacements.some(r => start < r.end && end > r.start)) return;
@@ -70,6 +70,15 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
     for(const m of prior.masks){
       const offset=m.span.end<=prefix?0:m.span.start>=prior.text.length-suffix?text.length-prior.text.length:null;
       if(offset!==null&&text.slice(m.span.start+offset,m.span.end+offset)===MASK) add(m.span.start+offset,m.span.end+offset,m.kind);
+    }
+  }
+  // Explicit password assignments are secrets even when the value is not numeric.
+  const assigned=/(?:\b(?:password|passcode)\b|पासवर्ड)\s*(?:[:=]\s*|\bis\s+|है\s+)([^\s,;!?]+)/giu;
+  for(const m of text.matchAll(assigned)){
+    const value=m[1];
+    if(value&&value!==MASK&&!value.startsWith('[')){
+      const start=m.index+m[0].length-value.length;
+      add(start,start+value.length,'banking-secret');
     }
   }
   for(const match of text.matchAll(HANDLE)) add(match.index,match.index+match[0].length,'identifier');

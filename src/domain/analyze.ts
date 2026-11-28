@@ -62,7 +62,12 @@ function harmFor(t:string,verified:boolean):Partial<Record<HarmKind,HarmHint>>{
     !/\b(?:asked|demanded|to be debited|will be debited)\b/iu.test(t);
   if(lossUnknown||lossNeg||lossPos)result.loss=hint(lossPos,lossNeg,lossUnknown);
   const denied=/\b(?:not|never|didn't|did not|no)\b.{0,24}\b(?:share|shared|told|tell|give|gave|disclose|disclosed|दिए|दिया)\b|\b(?:otp|cvv|pin|code)\b.{0,15}\bnot\b.{0,12}\b(?:told|shared|tell)\b|\bno secrets\b/iu.test(t);
-  const disclosed=/\b(?:told|shared|gave|disclosed)\b/iu.test(t)&&!denied&&!/\b(?:caller asked|asked me|said no|protective)\b/iu.test(t);
+  // The caller telling/asking the victim to disclose is not a report that
+  // the victim already disclosed. Standalone past-tense victim cues remain valid.
+  const callerSpeech=/\b(?:caller|they|he|she|officer|bank|police)\b.{0,20}\b(?:told|said|asked|instructed|shared|gave)\b/iu.test(t);
+  const victimDisclosure=/\b(?:i|we|user)\b.{0,20}\b(?:told|shared|gave|disclosed)\b/iu.test(t);
+  const disclosed=/\b(?:told|shared|gave|disclosed)\b/iu.test(t)&&!denied&&
+    (!callerSpeech||victimDisclosure)&&!/\b(?:caller asked|asked me|said no|protective)\b/iu.test(t);
   const genericCode=/\bcode\b/iu.test(t)&&!SECRET.test(t)&&!/\b(?:delivery|parcel|order)\b/iu.test(t);
   if(denied&&(SECRET.test(t)||/didn't share it|did not share it|no secrets/iu.test(t)))result.credential=hint(false,true);
   else if(disclosed&&SECRET.test(t)&&!/\b(?:delivery|order|parcel)\s+(?:otp|code)\b/iu.test(t))result.credential=hint(true);
@@ -86,7 +91,8 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
   let authority=false,requestAuthority=false,pretextVideo=false,educational=false,callerContext=false,deviceContext=false;
   for(const {text:t,span} of pieces){
     const educationalClause=EDU.test(t);
-    const verifiedClause=VERIFIED.test(t) || (verified && /\bofficial support app\b/iu.test(t));
+    const unsolicited=/\b(?:caller|they|he|she|officer)\b.{0,30}\b(?:asked|told|said|instructed|demanded)\b/iu.test(t);
+    const verifiedClause=!unsolicited&&(VERIFIED.test(t) || (verified && /\bofficial support app\b/iu.test(t)));
     const h=educationalClause?{}:harmFor(t,verifiedClause);
     if(!educationalClause&&!verifiedClause&&deviceContext&&/\b(?:already installed|installed)\b/iu.test(t)&&
         !/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))h.device=hint(true);

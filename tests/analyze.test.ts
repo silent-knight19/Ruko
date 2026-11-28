@@ -266,3 +266,27 @@ describe('review regressions: attribution and masking boundaries',()=>{
     expect(merged.masks.every(m=>merged.text.slice(m.span.start,m.span.end)===MASK)).toBe(true);
   });
 });
+
+describe('final review regression: caller attribution and explicit secret assignments',()=>{
+  it('a caller telling the victim to share an OTP does not establish completed disclosure',()=>{
+    const {result,guidance}=guide('The caller told me to share my banking OTP');
+    expect(result.risk).toBe('VERY_LIKELY_SCAM');
+    expect(guidance.harm.modules).not.toContain('CREDENTIAL');
+  });
+  it('separate victim action after a caller request remains harm evidence',()=>{
+    const {result,guidance}=guide('The caller asked for my banking OTP and I shared my OTP');
+    expect(result.risk).toBe('VERY_LIKELY_SCAM');
+    expect(guidance.harm.modules).toContain('CREDENTIAL');
+  });
+  it('an unsolicited caller describing an official support app is not verified initiation',()=>{
+    const {result}=requireAnalysis('The caller asked me to install an official support app');
+    expect(result.risk).toBe('POSSIBLY_SCAM');
+    expect(result.evidence.map(e=>e.indicator)).toContain('suspicious-app');
+  });
+  it('masks explicit alphanumeric password assignments and does not invent disclosure',()=>{
+    const d=sanitize('Bank password: syntheticSecret! and pin 9876');
+    expect(JSON.stringify(d)).not.toMatch(/syntheticSecret|9876/);
+    expect(d.masks.map(m=>m.kind)).toEqual(['banking-secret','banking-secret']);
+    expect(d.masks.every(m=>d.text.slice(m.span.start,m.span.end)===MASK)).toBe(true);
+  });
+});
