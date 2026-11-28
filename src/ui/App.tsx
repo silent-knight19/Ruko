@@ -70,6 +70,7 @@ export function App() {
     </button>
     {isResult&&<h2 className="screen-title" tabIndex={-1} ref={screenTitle}>{guidance.harm.modules.length?'अभी जरूरी मदद':'आपका आकलन'}</h2>}
     <Urgent guidance={guidance} example={isExample}/>
+    {isResult&&isExample&&<p className="panel" data-example>यह एक काल्पनिक उदाहरण है, आपका असली मामला नहीं।</p>}
     {isResult&&state.description&&<Verdict state={state}/>}
     {!isResult&&!guidance.harm.modules.length&&<section className="panel"><h2>पहले सुरक्षित कदम उठाइए</h2><Baseline/></section>}
     <fieldset className="panel gate" ref={gate} tabIndex={-1} aria-describedby="gate-help">
@@ -96,7 +97,6 @@ export function App() {
       </form>}
     </section>}
     {isResult&&state.description&&<>
-      {isExample&&<p className="panel" data-example>यह एक काल्पनिक उदाहरण है, आपका असली मामला नहीं।</p>}
       <section className="panel" aria-labelledby="review-title"><h2 id="review-title">क्या मैंने सही समझा?</h2>
         <p className="transcript" data-transcript>{state.description.sanitized.text}</p>
         {state.description.sanitized.masks.length>0&&<p>गोपनीय जानकारी छिपाने की कोशिश की गई है। उसे फिर से न लिखें।</p>}

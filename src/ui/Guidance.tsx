@@ -39,13 +39,14 @@ export function Verdict({state}:{state:IncidentState}) {
     <p>{d.confirmed?'आपने विवरण की पुष्टि की':'प्रारंभिक आकलन — विवरण सुधार सकते हैं'}</p>
     <h2 id="result-title" tabIndex={-1}>{VERDICT[risk]}</h2>
     <p>यह बताए गए विवरण का आकलन है, कॉल करने वाले की पहचान की पुष्टि नहीं।</p>
+    {risk==='UNCLEAR'&&<p>सलाह संदिग्ध माँगों के लिए है। सामान्य डिलीवरी या अपने आधिकारिक संपर्क से जाँचे हुए लेन-देन पर पूरी रोक नहीं है।</p>}
     {d.analysis.evidence.length>0?<ul aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
       <li key={e.indicator}><strong>{INDICATOR[e.indicator]}:</strong> {d.sanitized.text.slice(e.span.start,e.span.end).slice(0,180)}</li>)}</ul>:
       <p>अभी कोई स्पष्ट संदिग्ध संकेत नहीं मिला। इसका मतलब सुरक्षित होने की पुष्टि नहीं है।</p>}
   </section>;
 }
 function AnswerButtons({value,onAnswer,correction=false}:{value?:QuestionAnswer;onAnswer:(a:QuestionAnswer)=>void;correction?:boolean}) {
-  return <div className="choices">{ANSWERS.map(a=><button type="button" key={a} aria-pressed={value===a}
+  return <div className="choices">{ANSWERS.map(a=><button type="button" key={a} data-answer={a} data-answer-mode={correction?'correction':'ordinary'} aria-pressed={value===a}
     onClick={()=>onAnswer(a)}>{correction?'सुधार: ':''}{ANSWER[a]}</button>)}</div>;
 }
 function HarmQuestion({kind,state,guidance,dispatch,exposure=false}:{kind:HarmKind;state:IncidentState;guidance:Guidance;dispatch:Dispatch<IncidentEvent>;exposure?:boolean}) {
@@ -54,7 +55,7 @@ function HarmQuestion({kind,state,guidance,dispatch,exposure=false}:{kind:HarmKi
   const hint=state.description?.analysis.harmHints[kind];
   const correction=state.corrections[kind];
   const [correcting,setCorrecting]=useState(false);
-  return <fieldset data-harm={kind}><legend>{exposure?EXPOSURE_QUESTION:HARM_QUESTION[kind]}</legend>
+  return <fieldset data-harm={kind} data-conflict={conflict?'yes':'no'}><legend>{exposure?EXPOSURE_QUESTION:HARM_QUESTION[kind]}</legend>
     {conflict&&<p className="warning" role="status">पहले और अभी की जानकारी अलग है। मदद की सलाह बनी रहेगी जब तक आप साफ़ तौर पर सुधार न करें।</p>}
     {hint?.positive&&correction===undefined&&<p>आपके विवरण से इसका संकेत मिला है। आप इसे सुधार सकते हैं।</p>}
     {hint?.negative&&correction===undefined&&!conflict&&<p>आपके विवरण में इससे इनकार किया गया है।</p>}

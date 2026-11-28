@@ -74,7 +74,11 @@ async function describe(text){
   await expectPage('Boolean(document.querySelector("[data-verdict]"))','No verdict rendered');
 }
 async function answer(kind,value){
-  await clickSelector('[data-harm="'+kind+'"] button:nth-child('+value+')');
+  const label=['yes','no','unknown'][value-1];
+  assert.ok(label);
+  const selector='[data-harm="'+kind+'"] [data-answer-mode="ordinary"][data-answer="'+label+'"]';
+  await clickSelector(selector);
+  await expectPage('document.querySelector('+JSON.stringify(selector)+')?.getAttribute("aria-pressed")==="true"','Harm selection did not commit: '+kind+'/'+label);
 }
 async function assertLayout(width){
   await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -114,6 +118,11 @@ try{
   await send('Runtime.enable');await send('Network.enable');await send('Page.enable');
   await send('Page.navigate',{url:origin});
   await expectPage('Boolean(document.querySelector("[data-app=ruko]"))','Actual Ruko UI did not render');
+  const contrast=await evaluate(`(()=>{
+    const luminance=c=>{const n=c.match(/\\d+(?:\\.\\d+)?/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
+    return Array.from(document.querySelectorAll('button')).filter(e=>!e.disabled&&e.getClientRects().length).map(e=>{const s=getComputedStyle(e);const a=luminance(s.color),b=luminance(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);});
+  })()`);
+  assert.ok(contrast.length&&contrast.every(r=>r>=4.5),'Home button text contrast below 4.5:1');
   assert.equal(await evaluate('document.documentElement.lang'),'hi');
   await assertLayout(320);
   // T48/N07: unknown and active gate remain silent; keyboard focus goes to the gate.
@@ -144,9 +153,10 @@ try{
   await describe('An unauthorized debit occurred');
   await expectPage('Boolean(document.querySelector("[data-action=call-1930]"))','Loss actions missing');
   await answer('loss',2);
-  await expectPage('document.querySelector("[data-harm=loss]").innerText.includes("जानकारी अलग")','Contradiction missing');
+  await expectPage('document.querySelector("[data-harm=loss]").dataset.conflict==="yes"&&document.querySelector("[data-harm=loss] [role=status]")?.textContent.includes("जानकारी अलग")','Contradiction state or visible explanation missing');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))'),true);
   await clickSelector('[data-harm=loss] button.quiet');
-  await click('सुधार: नहीं');
+  await clickSelector('[data-harm=loss] [data-answer-mode=correction][data-answer=no]');
   await expectPage('!document.querySelector("[data-urgent]")','Correction did not remove contradicted loss route');
   await reset();
   // T25: all loss/device actions visible even before harm questions.
@@ -173,7 +183,7 @@ try{
   // T11: one bounded question, no required triage.
   await reset();await describe('Police ne video call kiya');
   await expectPage('Boolean(document.querySelector("[data-risk-question]"))','Missing risk clarification');
-  await clickSelector('[data-risk-question] button:nth-child(2)');
+  await clickSelector('[data-risk-question] [data-answer-mode=ordinary][data-answer=no]');
   await expectPage('!document.querySelector("[data-risk-question]")','Repeated risk clarification');
   // Scenario parity, source label and reset of prior state.
   const cases=[['arrest','CBI बोलकर वीडियो कॉल पर रहने और दूसरे खाते में पैसे भेजने को कहा'],
