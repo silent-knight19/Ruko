@@ -95,7 +95,8 @@ function harmFor(t:string,verified:boolean,callerContext:boolean):Partial<Record
   if(denied&&(SECRET.test(t)||/didn't share it|did not share it|no secrets/iu.test(t)))result.credential=hint(false,true);
   else if(disclosed&&SECRET.test(t)&&!/\b(?:delivery|order|parcel)\s+(?:otp|code)\b/iu.test(t))result.credential=hint(true);
   else if(disclosed&&genericCode)result.credential=hint(false,false,true);
-  const installed=/\b(?:installed|install made|install करवाया|screen share did|screen shared|already installed|app install made|sharing my screen|sharing screen|remote access is active)\b/iu.test(t)||
+  const coercedInstall=/\b(?:caller|they|officer|scammer|fraudster|stranger)\b.{0,25}\bmade (?:me|us) install\b/iu.test(t)&&!NEG.test(t);
+  const installed=coercedInstall||/\b(?:installed|install made|install करवाया|screen share did|screen shared|already installed|app install made|sharing my screen|sharing screen|remote access is active)\b/iu.test(t)||
     /\b(?:i|we|user)\s+(?:am|are|was|were)\s+screen sharing\b/iu.test(t);
   const suspiciousInstallation=/\b(?:apk|anydesk|teamviewer|screen share|screen shared|screen sharing|sharing my screen|sharing screen|remote access|remote control|suspect|suspicious|unknown caller)\b/iu.test(t)||
     /\b(?:caller|they|officer)\b.{0,35}\b(?:made|asked|told)\b/iu.test(t);
@@ -114,7 +115,7 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
   const has=(i:Indicator)=>evidence.some(e=>e.indicator===i);
   const verified=VERIFIED.test(joined);
   let secret=false,pinReceive=false,pay=false,threat=false,secrecy=false,video=false,arrest=false,apk=false,forward=false,device=false,linked=false;
-  let authority=false,requestAuthority=false,pretextVideo=false,educational=false,callerContext=false,deviceContext=false;
+  let authority=false,requestAuthority=false,pretextVideo=false,educational=false,callerContext=false,deviceContext=false,previousForwardRequest=false;
   for(const {text:t,span} of pieces){
     const educationalClause=EDU.test(t)&&!DIRECT_ACTOR.test(t)&&!/\b(?:i|we|user)\b.{0,25}\b(?:paid|sent|lost|installed|shared|disclosed|transferred)\b/iu.test(t);
     const unsolicited=DIRECT_ACTOR.test(t);
@@ -122,6 +123,8 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     const h=educationalClause?{}:harmFor(t,verifiedClause,callerContext);
     if(!educationalClause&&!verifiedClause&&deviceContext&&/\b(?:already installed|installed)\b/iu.test(t)&&
         !/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))h.device=hint(true);
+    if(!educationalClause&&!verifiedClause&&previousForwardRequest&&/^(?:i|we|user) (?:have )?already (?:enabled|activated|turned on) it$/iu.test(t))h.forwarding=hint(true);
+    previousForwardRequest=false;
     for(const kind of Object.keys(h) as HarmKind[]){const v=h[kind];if(v){harms[kind]=combine(harms[kind],v);if(v.positive||v.uncertain)add('harm',span);}}
     if(BANK.test(t))playbooks.add('BANK_KYC');
     if(DELIVERY.test(t))playbooks.add('COURIER');
@@ -151,13 +154,14 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
       const instruction=/\b(?:dial|enable|activate|turn on)\b/iu.test(t) &&
         (DEMAND.test(t)||callerContext||/\b(?:unknown caller|caller)\b/iu.test(t));
       if(instruction&&!/\b(?:not|dont|don't|never)\b.{0,18}\b(?:dial|enable|forward)\b/iu.test(t)){
-        forward=true;add('forwarding-demand',span);
+        forward=true;previousForwardRequest=true;add('forwarding-demand',span);
       }
     }
     if(DEVICE.test(t)){
       playbooks.add('DEVICE');
       const userInitiated=/^\s*(?:i|we|user)\s+(?:asked|requested|decided|chose|install|share)\b/iu.test(t)&&!unsolicited;
-      const request=!userInitiated&&(DEMAND.test(t)||callerContext)&&/\b(?:install|screen share|screen sharing|remote control|share screen|made)\b/iu.test(t)&&
+      const explicitRemote=/\b(?:caller|they|officer|scammer|fraudster|stranger)\b.{0,30}\b(?:requested|asked for|demanded) (?:my |our )?remote access\b/iu.test(t)&&!NEG.test(t);
+      const request=!userInitiated&&(DEMAND.test(t)||callerContext||explicitRemote)&&/\b(?:install|screen share|screen sharing|remote control|share screen|made|remote access)\b/iu.test(t)&&
         !/\b(?:not|dont|don't|never)\b.{0,18}\b(?:install|share)\b/iu.test(t)&&!verifiedClause;
       if(request){device=true;deviceContext=true;add('suspicious-app',span);if(/(?:\bapk\b|\.apk)/iu.test(t))apk=true;if(/anydesk|teamviewer|screen share|screen sharing|remote control|share screen/iu.test(t))add('remote-control',span);
         if((p||/\b(?:transfer money|safe account|payment)\b/iu.test(t))&&(thr||a))linked=true;}
