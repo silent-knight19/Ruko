@@ -54,7 +54,12 @@ export class KokoroPlayback{
       worker.onmessage=event=>{
         if(this.worker!==worker||!this.warming)return;
         const raw=event.data as {warmup?:unknown}|null;
-        if(!raw||Object.keys(raw).join(',')!=='warmup'||raw.warmup!=='ready'){fail();return;}
+        if(!raw||Object.keys(raw).join(',')!=='warmup'){fail();return;}
+        // An explicit initialization failure leaves a responsive worker.
+        // An authorized hybrid request may still use the cloud; preserve
+        // the existing first-sentence deadline, not a fresh budget.
+        if(raw.warmup==='failed'&&this.token){this.warming=false;this.clearTimer();this.pump();return;}
+        if(raw.warmup!=='ready'){fail();return;}
         this.warming=false;this.clearTimer();
         if(this.token){this.pump();return;}
         this.prewarmed=true;

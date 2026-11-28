@@ -11,6 +11,7 @@ RUN ./node_modules/.bin/vite build --config vite.gateway.config.ts && test -f ga
 FROM node:24.22.1-bookworm-slim
 WORKDIR /app
 COPY --from=build /app/gateway-dist/ /app/
+RUN mkdir -p /var/lib/ruko/tts-cache && chown node:node /var/lib/ruko/tts-cache
 USER node
 EXPOSE 8080
 CMD ["node","index.mjs"]

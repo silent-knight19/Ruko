@@ -710,19 +710,19 @@ try{
   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:80,y:150,button:'left',buttons:1});
   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:80,y:150,button:'left',buttons:0,clickCount:1});
   await expectPage('(()=>{const r=document.querySelector("[data-floating-mic]").getBoundingClientRect();return r.left<100&&r.top<180&&!document.querySelector("[data-voice-dialog]");})()','Drag failed or activated microphone');
+  const beforeFloating=await evaluate('window.__rukoSpeechStarts||0');
   await clickSelector('[data-floating-mic]');
   await expectPage('document.querySelector("[data-voice-dialog]")?.open===true','Floating tap did not open native modal');
-  const beforeFloating=await evaluate('window.__rukoSpeechStarts||0');
   await assertLayout(320);
   await clickSelector('[data-voice-close]');
   await expectPage('document.querySelector("main").dataset.stage==="issue"&&!document.querySelector("[data-voice-dialog]")','Dialog close failed to restore selector');
   assert.equal(await evaluate('window.__rukoSpeechStarts||0'),beforeFloating,'Opening dialog activated capture without a deliberate recording tap');
   // Move to a predictable edge for the remaining pointer tests.
-  await evaluate('document.querySelector("[data-floating-mic]").focus()');
+  await evaluate('document.querySelector("[data-floating-mic]").focus();true');
   for(let k=0;k<30;k++){await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});}
   await clickSelector('[data-floating-mic]');
   await clickSelector('[data-voice-dialog] button.mic');
-  await expectPage('document.querySelector("main").dataset.screen==="listening"&&document.querySelector("[data-voice-dialog] [data-voice-interim]")','Floating mic did not listen');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"&&Boolean(document.querySelector("[data-voice-dialog] [data-voice-interim]"))','Floating mic did not listen');
   const abortFloating=await evaluate('window.__rukoSpeechAborts');
   await clickSelector('[data-voice-close]');
   await expectPage('window.__rukoSpeechAborts>'+abortFloating+'&&!document.querySelector("[data-voice-dialog]")&&document.querySelector("main").dataset.stage==="issue"','Closing a listening dialog did not abort native capture');
@@ -756,6 +756,8 @@ try{
   const quiet='window.__rukoMedia.every(m=>m.paused||m.ended)';
   if(process.env.RUKO_REQUIRE_KOKORO==='1'){
     assert.equal(await evaluate('crossOriginIsolated && typeof SharedArrayBuffer === "function"'),true,'Model-bearing app must support WASM threading on localhost');
+    // This benchmark must exercise native synthesis rather than a persisted audio hit.
+    await evaluate('caches.delete("ruko-public-reviewed-audio-v1")');
     console.log('Kokoro browser logical cores: '+await evaluate('navigator.hardwareConcurrency'));
     await evaluate(`(()=>{const Native=window.Worker;window.__kokoroProbe=[];window.__kokoroEvents=[];for(const m of window.__rukoMedia){for(const type of ['playing','ended'])m.addEventListener(type,()=>window.__kokoroEvents.push({type,ms:Math.round(performance.now())}));}window.Worker=class extends Native{
       constructor(...args){super(...args);const start=performance.now();this.addEventListener('message',e=>window.__kokoroProbe.push({phase:e.data.progress??e.data.stage??(e.data.ok?'output':'unknown'),clip:e.data.request?.clip,segment:e.data.request?.segment,ms:Math.round(performance.now()-start)}));this.addEventListener('error',()=>window.__kokoroProbe.push({phase:'worker-error',ms:Math.round(performance.now()-start)}));this._rukoStarted=start;}
@@ -781,6 +783,8 @@ try{
     const warmMs=replay.event.ms-replayAt;
     assert.ok(warmMs<2000,'Warm cached playback exceeded 2 seconds: '+warmMs);
     console.log('Kokoro warm cached playback '+Math.round(warmMs)+' ms');
+    await expectPage('caches.open("ruko-public-reviewed-audio-v1").then(c=>c.keys()).then(k=>k.length>=3)','Reviewed audio did not persist in Cache Storage');
+    await expectPage('caches.open("ruko-verified-model-v1").then(c=>c.keys()).then(k=>k.length===2)','Pinned local assets did not persist in Cache Storage');
     await click('सलाह बंद करें');await expectPage(quiet,'Kokoro stop failed');
     await click('सलाह सुनिए / फिर सुनिए');await goView('report');
     await expectPage(quiet,'Navigation failed to cancel synthesis/playback');
