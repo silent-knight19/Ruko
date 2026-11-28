@@ -85,7 +85,7 @@ async function type(text){
 }
 async function chooseCall(){
   await clickSelector('[data-issue=call]');
-  await expectPage('document.querySelector("main").dataset.stage==="flow"&&Boolean(document.querySelector(".gate"))','Call journey missing');
+  await expectPage('document.querySelector("main").dataset.stage==="flow"&&Boolean(document.querySelector(".entry-actions .mic"))&&!document.querySelector(".gate,.optional-gate")','Call journey missing');
 }
 async function resetToIssues(){
   await click('नया मामला / सब साफ़ करें');
@@ -197,15 +197,13 @@ try{
     for(const control of geometry.controls)assert.ok(!control.missing&&control.top>=0&&control.bottom<=height&&control.height>=44,'Primary control outside viewport: '+JSON.stringify({width,height,control}));
     console.log('Desktop viewport fit '+width+'x'+height+': '+JSON.stringify(geometry.controls));
   }
-  const homeControls=['.emergency','.gate .choices','.entry-actions .mic','.entry-actions .write-action'];
+  const homeControls=['.emergency','.entry-actions .mic','.entry-actions .write-action'];
   for(const [w,h] of [[1280,720],[1440,900],[1920,1080]])await assertDesktopFit(w,h,homeControls);
   assert.equal(await evaluate('document.querySelector(".more-menu").open'),false,'Secondary navigation should start collapsed');
   assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-nav]")).every(e=>e.getClientRects().length===0)'),true,'Secondary navigation visible by default');
   await goView('examples');
-  await assertDesktopFit(1280,720,['.emergency','[data-example-id]','.optional-gate summary']);
-  assert.equal(await evaluate('document.querySelector(".optional-gate").open'),false,'Non-audio view gate should be collapsed by default');
-  await clickSelector('.optional-gate summary');
-  assert.equal(await evaluate('document.querySelector(".optional-gate").open&&document.querySelector(".gate button").getClientRects().length>0'),true,'Call status must remain changeable');
+  await assertDesktopFit(1280,720,['.emergency','[data-example-id]']);
+  assert.equal(await evaluate('Boolean(document.querySelector(".gate,.optional-gate"))'),false,'Removed call question reappeared in examples');
   await goView('report');
   await assertDesktopFit(1280,720,['.emergency','[data-handoff=call]','[data-handoff=ncrp]']);
   await goView('family');
@@ -216,7 +214,8 @@ try{
   await assertLayout(1280);
   assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return a.bottom<=b.top&&Math.abs(a.left-b.left)<3&&Math.abs(a.width-b.width)<3;})()'),true,'Desktop reading flow is not one aligned column');
   assert.equal(await evaluate('document.querySelector(".brand-mark svg").getAttribute("aria-hidden")'), 'true');
-  assert.equal(await evaluate('document.querySelectorAll(".gate").length'),1);
+  assert.equal(await evaluate('document.querySelectorAll(".gate,.optional-gate").length'),0);
+  assert.equal(await evaluate('document.querySelector("#voice-status").textContent.includes("कॉल चालू हो तो पहले काटें")'),true,'Post-call safety reminder missing');
   assert.equal(await evaluate('getComputedStyle(document.querySelector("[role=status]")).display!=="none"'),true,'Empty live status must remain accessible');
   await assertLayout(768);
   await assertLayout(320);
@@ -224,7 +223,7 @@ try{
   await evaluate('document.documentElement.style.fontSize="40px"');
   await assertLayout(320);
   await evaluate('document.documentElement.style.fontSize=""');
-  assert.equal(await evaluate('document.querySelector("button[aria-describedby=audio-status]").disabled'),true,'Unknown call must disable playback');
+  assert.equal(await evaluate('document.querySelector("button[aria-describedby=audio-status]").disabled'),process.env.RUKO_REQUIRE_KOKORO!=='1','Replay availability should reflect installed speech assets');
   // Dedicated view isolation: home is a focused task, not every module.
   assert.equal(await evaluate('document.querySelector("main").dataset.view'),'case');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-scenarios],[data-family-preview],[data-reporting],.privacy-footer"))'),false);
@@ -252,7 +251,7 @@ try{
   await click('आकलन देखिए');
   await expectPage('Boolean(document.querySelector("[data-verdict]"))','Assessment missing after navigation');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-question-panel],[data-reporting],[data-family-preview]"))'),false,'Secondary task leaked into ordinary result');
-  assert.equal(await evaluate('document.querySelector("[data-verdict]").compareDocumentPosition(document.querySelector(".context-gate"))&4'),4,'Assessment must precede secondary utilities');
+  assert.equal(await evaluate('document.querySelector("[data-verdict]").compareDocumentPosition(document.querySelector(".utility-footer"))&4'),4,'Assessment must precede secondary utilities');
   await assertLayout(1280);
   assert.equal(await evaluate('(()=>{const a=document.querySelector(".review-panel").getBoundingClientRect(),b=document.querySelector(".prevention-panel").getBoundingClientRect();return b.bottom<=a.top;})()'),true,'Safety guidance must precede review controls');
   assert.equal(await evaluate('!document.querySelector(".result-nav")&&!document.querySelector(".more-menu").open'),true,'Duplicated result navigation or expanded secondary menu');
@@ -269,12 +268,8 @@ try{
   await expectPage('document.querySelector("main").dataset.view==="case"&&Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))','Emergency shortcut from family failed');
   await goView('report');assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))'),true,'Navigation hid urgent action');
   await reset();
-  // T48/N07: unknown and active gate remain silent; keyboard focus goes to the gate.
-  await click('बोलिए');
-  await expectPage('document.activeElement.classList.contains("gate")','Mic did not focus call gate');
-  await clickSelector('.gate button:nth-child(1)');
-  await click('बोलिए');
-  await expectPage('document.querySelector("[role=status]").textContent.includes("पहले")','Active call warning missing');
+  // Post-call entry has no status question; typed fallback remains independent.
+  assert.equal(await evaluate('Boolean(document.querySelector(".gate,.optional-gate"))'),false);
   await click('लिखकर बताइए');
   await expectPage('document.activeElement.id==="description"','Input focus missing');
   await click('आकलन देखिए');
@@ -390,7 +385,7 @@ try{
     await click('उदाहरण / स्थिति चुनें');await clickSelector('[data-example-id="'+name+'"]');
     await expectPage('Boolean(document.querySelector("[data-example]"))','Example not labelled');
     assert.equal(await evaluate('document.querySelector("[data-verdict]").dataset.verdict'),expected);
-    assert.equal(await evaluate('document.querySelector(".gate button:nth-child(3)").getAttribute("aria-pressed")'),'true');
+    assert.equal(await evaluate('Boolean(document.querySelector(".gate,.optional-gate"))'),false);
   }
   // Editing an example cannot turn its fictional details into a real incident.
   await click('विवरण सुधारें');
@@ -532,9 +527,7 @@ try{
   await clickSelector('[data-age-choice="3"]');
   await expectPage('document.querySelector("main").dataset.stage==="issue"&&!document.querySelector(".voice-panel")','Age choice did not open problem selector');
   await chooseCall();
-  await click('बोलिए');
-  await expectPage('document.activeElement.classList.contains("gate")','Voice gate bypassed on reload');
-  await click('नहीं / कॉल काट दी');
+  assert.equal(await evaluate('window.__rukoSpeechStarts||0'),0,'Problem selection automatically activated microphone');
   await click('बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Speech capture not started');
   assert.equal(await evaluate('window.__rukoSpeechStarts'),1);
@@ -547,10 +540,7 @@ try{
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await assertLayout(320);
 
-  const sameGateAborts=await evaluate('window.__rukoSpeechAborts');
-  await click('नहीं / कॉल काट दी');
-  assert.equal(await evaluate('document.querySelector("main").dataset.screen'),'listening','Same call-status choice disturbed listening');
-  assert.equal(await evaluate('window.__rukoSpeechAborts'),sameGateAborts,'Same call-status choice aborted recognizer');
+  assert.equal(await evaluate('document.querySelectorAll(".gate,.optional-gate").length'),0,'Listening exposed redundant call confirmation');
   await evaluate('window.__rukoEmit("मेरा बैंक OTP 849201 है",false)');
   await expectPage('document.querySelector("[data-voice-interim]")?.textContent.includes("गोपनीय जानकारी")','Interim secret not masked');
   assert.equal(await evaluate('document.body.innerText.includes("849201")'),false);
@@ -558,7 +548,7 @@ try{
   await expectPage('Boolean(document.querySelector("[data-transcript]"))','Voice final did not reach review');
   assert.equal(await evaluate('document.querySelector("[data-transcript]").textContent.includes("849201")'),false);
   assert.equal(await evaluate('Boolean(document.querySelector("[data-harm=credential]"))'),true,'Masked OTP exposure question missing');
-  await click('नहीं / कॉल काट दी');
+  
   await click('और बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Explicit continue unavailable');
   assert.equal(await evaluate('window.__rukoSpeechStarts'),2);
@@ -573,7 +563,7 @@ try{
   assert.equal(await evaluate('window.__rukoSpeechAborts>=1'),true,'Emergency did not abort capture');
   assert.equal(await evaluate('document.querySelector("main").dataset.screen'),'action');
   await reset();
-  await click('नहीं / कॉल काट दी');
+  
   await click('बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Denial scenario did not start');
   await evaluate('window.__rukoSpeech.onerror?.({error:"not-allowed"});true');
@@ -581,19 +571,20 @@ try{
   await expectPage('Boolean('+byText('उदाहरण / स्थिति चुनें')+')','Denied voice did not expose scenario fallback');
   assert.equal(await evaluate('Boolean(document.querySelector("#description"))'),true,'Typed fallback missing after denial');
   await reset();
-  await click('नहीं / कॉल काट दी');
   await click('बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"','Busy-microphone scenario did not start');
   const abortsBefore=await evaluate('window.__rukoSpeechAborts');
-  await click('हाँ');
-  await expectPage('document.querySelector("main").dataset.screen==="input"','Call change did not interrupt capture');
-  assert.equal(await evaluate('window.__rukoSpeechAborts>='+String(abortsBefore+1)),true,'Active call did not abort recognition');
-  assert.equal(await evaluate('document.querySelector(".gate button:nth-child(1)").getAttribute("aria-pressed")'),'true');
+  await evaluate('window.__rukoSpeech.onerror?.({error:"audio-capture"});true');
+  await expectPage('document.querySelector("main").dataset.screen==="input"&&document.querySelector("[role=status]").textContent.includes("माइक")&&Boolean(document.querySelector("#description"))','Microphone unavailable did not offer typing');
+  assert.equal(await evaluate('window.__rukoSpeechAborts>='+String(abortsBefore+1)),true,'Microphone failure did not abort recognition');
+  assert.equal(await evaluate('window.__rukoMedia.every(m=>m.paused||m.ended)'),true,'Microphone failure produced audio');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-verdict]"))'),false,'Microphone failure fabricated a verdict');
   assert.equal(await evaluate('document.querySelectorAll("audio,video").length'),0);
 
 
   // Audit: emergency dismissal can occur while capture is running. It
   // must abort the actual adapter before returning to a non-listening screen.
-  await reset();await click('नहीं / कॉल काट दी');await click('पैसे भेज दिए या खाते से कटे?');
+  await reset();await click('पैसे भेज दिए या खाते से कटे?');
   await click('लिखकर बताइए');await click('बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Emergency capture setup failed');
   const dismissAborts=await evaluate('window.__rukoSpeechAborts');
@@ -601,14 +592,14 @@ try{
   await expectPage('document.querySelector("main").dataset.screen!=="listening"&&window.__rukoSpeechAborts>'+dismissAborts,'Emergency dismissal left native recognition active');
   await reset();
   // Audit: entering the editor of a fictional example, then choosing voice,
-  // starts a separate real incident only after a new call-status confirmation.
+  // starts a separate real incident only on a second explicit microphone tap.
   await click('उदाहरण / स्थिति चुनें');await clickSelector('[data-example-id="arrest"]');
-  await click('विवरण सुधारें');await click('नहीं / कॉल काट दी');
+  await click('विवरण सुधारें');
   const exampleStarts=await evaluate('window.__rukoSpeechStarts||0');
   await click('बोलिए');
-  await expectPage('document.querySelector("main").dataset.screen==="home"&&document.querySelector(".gate button:nth-child(3)").getAttribute("aria-pressed")==="true"&&!document.querySelector("[data-example], [data-transcript]")','Fictional example was not isolated from real voice input');
-  assert.equal(await evaluate('window.__rukoSpeechStarts||0'),exampleStarts,'Fictional incident opened microphone without a fresh gate');
-  await click('नहीं / कॉल काट दी');await click('बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="home"&&!document.querySelector(".gate,.optional-gate")&&!document.querySelector("[data-example], [data-transcript]")','Fictional example was not isolated from real voice input');
+  assert.equal(await evaluate('window.__rukoSpeechStarts||0'),exampleStarts,'Fictional incident opened microphone without a fresh tap');
+  await click('बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Fresh real capture unavailable');
   await evaluate('window.__rukoEmit("Bank KYC reminder",true)');
   await expectPage('document.querySelector("[data-verdict]")?.dataset.verdict==="UNCLEAR"&&!document.querySelector("[data-urgent]")','Fictional data contaminated new voice case');
@@ -616,7 +607,7 @@ try{
 
   // Navigation to a dedicated family view cancels capture synchronously.
   // Explicit handoff afterward must never restart capture or submit externally.
-  await reset();await click('नहीं / कॉल काट दी');await click('बोलिए');
+  await reset();await click('बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Handoff capture setup failed');
   const handoffAborts=await evaluate('window.__rukoSpeechAborts');
   await evaluate('window.__rukoOldEnd=window.__rukoSpeech.onend;true');
@@ -630,10 +621,10 @@ try{
   assert.equal(await evaluate('document.querySelector("main").dataset.screen'),'input');
   // Context integration uses real UI and a synthetic in-page fetch mock.
   // No provider call is made. First exercise the actual static disabled path.
-  await reset();await click('नहीं / कॉल काट दी');await describe('Someone sent a link');
+  await reset();await describe('Someone sent a link');
   await clickSelector('[data-ai-open]');
   await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="unavailable"','Default static AI must be unavailable');
-  await reset();await click('नहीं / कॉल काट दी');
+  await reset();
   await evaluate(`(()=>{const native=window.fetch.bind(window);window.__aiRequests=[];window.__aiMode='normal';window.__aiAborts=0;
     window.fetch=(path,init={})=>{
       if(path==='/api/context/capabilities')return Promise.resolve(new Response(JSON.stringify({version:'1',enabled:true,mode:'synthetic-only',providers:['groq','gemini']}),{headers:{'content-type':'application/json'}}));
@@ -661,7 +652,7 @@ try{
   await clickSelector('[data-ai-answer=yes]');
   await expectPage('document.querySelector("[data-verdict]").dataset.verdict==="POSSIBLY_SCAM"&&Boolean(document.querySelector("[data-context-confirmed]"))','Confirmed context did not update verdict');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
-  await reset();await click('नहीं / कॉल काट दी');await describe('Someone sent a link');
+  await reset();await describe('Someone sent a link');
   await clickSelector('[data-ai-open]');
   await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="preview"','AI preview unavailable');
   await evaluate('window.__aiMode="hold"');
@@ -671,12 +662,12 @@ try{
   await reset();
   await evaluate('window.__aiResolve();true');
   await expectPage('window.__aiAborts>'+beforeAbort+'&&document.querySelector("main").dataset.screen==="home"&&!document.querySelector("[data-context-confirmed],[data-ai-phase]")','Reset failed to invalidate pending AI');
-  await click('नहीं / कॉल काट दी');await describe('Caller asked for my bank OTP');
+  await describe('Caller asked for my bank OTP');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-ai-open]"))'),false,'VLS offered optional AI');
   await reset();
   // Runtime TTS: no MP3 is served. This standard CI run has no model
   // and must keep the written path usable. Model-bearing acceptance is opt-in.
-  await reset();await click('नहीं / कॉल काट दी');
+  await reset();
   const quiet='window.__rukoMedia.every(m=>m.paused||m.ended)';
   if(process.env.RUKO_REQUIRE_KOKORO==='1'){
     assert.equal(await evaluate('crossOriginIsolated && typeof SharedArrayBuffer === "function"'),true,'Model-bearing app must support WASM threading on localhost');
@@ -717,7 +708,7 @@ try{
   }
   assert.deepEqual(external,[],'Unexpected external request');
   assert.deepEqual(errors,[],'Browser runtime/console errors');
-  console.log('Browser smoke passed: AI consent/grounding/stale reset (mock provider), focused navigation, draft/answer retention, emergency availability across views, typed/scenario parity, gate, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
+  console.log('Browser smoke passed: AI consent/grounding/stale reset (mock provider), focused navigation, draft/answer retention, emergency availability across views, typed/scenario parity, direct post-call entry, microphone errors, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
 }finally{
   socket?.close();
   browser.kill('SIGTERM');

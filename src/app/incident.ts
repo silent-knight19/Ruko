@@ -40,6 +40,7 @@ export interface IncidentState {
 export interface RevisionToken { readonly sessionId: number; readonly revision: number }
 export interface OperationToken extends RevisionToken { readonly generation: number }
 export type IncidentEvent =
+  | { readonly type: 'enter-post-call' }
   | { readonly type: 'set-call-status'; readonly status: CallStatus }
   | { readonly type: 'visibility'; readonly visible: boolean }
   | { readonly type: 'navigate'; readonly screen: Exclude<Screen, 'listening'> }
@@ -156,6 +157,10 @@ function settleInterruptedCapture(state: IncidentState): Screen {
 
 export function incidentReducer(state: IncidentState, event: IncidentEvent): IncidentState {
   switch (event.type) {
+    // Post-call UX policy, not a device call-status observation. Explicit
+    // capture/replay, visibility, provenance and generation guards still apply.
+    case 'enter-post-call':
+      return incidentReducer(state,{type:'set-call-status',status:'inactive'});
     case 'set-call-status': {
       if (state.callStatus === event.status) return state;
       const next = invalidate(state);

@@ -9,7 +9,6 @@ import type { IncidentEvent, IncidentState, OperationToken } from '../app/incide
 import { DISCLAIMER, PRIVACY, SCENARIOS } from '../content/hindi';
 import { Baseline, Prevention, Reporting, Questions, Urgent, Verdict } from './Guidance';
 import { FamilyPreview, GeneralReporting } from './Handoffs';
-import type { CallStatus } from '../domain/types';
 import { AUDIO_COPY } from '../content/audio';
 import { kokoroAssetsReady } from '../audio/availability';
 import { KokoroPlayback } from '../audio/kokoro-playback';
@@ -28,7 +27,6 @@ const URGENT_AUDIO_LABEL: Partial<Record<ClipId,string>>={
 
 type View='case'|'questions'|'examples'|'report'|'family'|'privacy';
 const NAV=[{view:'case',label:'जाँच',icon:'shield'},{view:'examples',label:'उदाहरण',icon:'info'},{view:'report',label:'रिपोर्ट',icon:'phone'},{view:'family',label:'परिवार',icon:'family'}] as const;
-const CALL_OPTIONS: readonly [CallStatus,string][] = [['active','हाँ'],['inactive','नहीं / कॉल काट दी'],['unknown','पता नहीं']];
 const errorCopy:Record<Exclude<SpeechEnd['reason'],'ended'|'limit'>,string>={
   unsupported:'इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। लिखकर बताइए या उदाहरण चुनें।',
   insecure:'माइक के लिए HTTPS या localhost खोलें। लिखकर बताने की सुविधा उपलब्ध है।',
@@ -36,7 +34,7 @@ const errorCopy:Record<Exclude<SpeechEnd['reason'],'ended'|'limit'>,string>={
   network:'आवाज़ पहचान सेवा से संपर्क नहीं हुआ। फिर कोशिश करें या लिखें।',
   'no-speech':'कोई साफ़ आवाज़ नहीं मिली। फिर बोलिए या लिखें।',
   aborted:'आवाज़ पहचान रुक गई। लिखकर बताइए या दोबारा बोलिए।',
-  failed:'आवाज़ पहचान शुरू या पूरी नहीं हो सकी। लिखकर बताइए।',
+  failed:'माइक या आवाज़ पहचान उपलब्ध नहीं है। कॉल बंद करके फिर कोशिश करें या लिखें।',
 };
 
 export function App() {
@@ -69,7 +67,7 @@ export function App() {
     // clear continuation ownership while the reducer still considers it valid.
     if(next===current)return;
     if(next.revision!==current.revision||next.sessionId!==current.sessionId)contextOwner.current.invalidate();
-    if(['reset','navigate','emergency','set-call-status','visibility','external-handoff','describe'].includes(event.type) ||
+    if(['reset','navigate','emergency','set-call-status','enter-post-call','visibility','external-handoff','describe'].includes(event.type) ||
        (event.type!=='recognition-ended' && current.recognition!=='idle' && next.recognitionGeneration!==current.recognitionGeneration)){
       captureRef.current?.cancel();
       captureToken.current=null;
@@ -82,18 +80,16 @@ export function App() {
       const token=playbackToken(next);
       if(kokoroAssetsReady&&plan.length>0&&document.visibilityState==='visible'){
         audioRef.current?.start(plan,()=>document.visibilityState==='visible'&&isCurrentPlayback(stateRef.current,token),token);
-      }else if(event.type==='navigate'||event.type==='describe'&&next.description?.source!=='scenario'||event.type==='set-call-status'&&next.callStatus==='inactive')audioRef.current?.pauseForInput();
+      }else if(event.type==='navigate'||event.type==='describe'&&next.description?.source!=='scenario'||(event.type==='set-call-status'||event.type==='enter-post-call')&&next.callStatus==='inactive')audioRef.current?.pauseForInput();
       else audioRef.current?.stop();
     }
     dispatch(event);
   }
   const brandTitle=useRef<HTMLHeadingElement>(null);
-  const gate=useRef<HTMLFieldSetElement>(null);
   const input=useRef<HTMLTextAreaElement>(null);
   const viewTitle=useRef<HTMLHeadingElement>(null);
   const focusView=useRef(false);
   const moreMenu=useRef<HTMLDetailsElement>(null);
-  const resultGate=useRef<HTMLDetailsElement>(null);
   const guidance=incidentGuidance(state);
   const isResult=state.screen==='review-result'||state.screen==='action'||state.screen==='clarification';
   const isExample=state.description?.source==='scenario';
@@ -186,9 +182,11 @@ export function App() {
   function reset(toIssue=true){
     if(moreMenu.current)moreMenu.current.open=false;
     setStage(toIssue?'issue':'flow');setIssue('call');setView('case');send({type:'reset'});setDraft(emptyDraft());setNotice('');setShowFallback(false);setEditingExample(false);
+    if(!toIssue)send({type:'enter-post-call'});
   }
   function chooseIssue(value:Issue){
     setIssue(value);setStage('flow');setView('case');setNotice('');
+    send({type:'enter-post-call'});
     // Only the explicit actual-loss choice is a factual harm answer. All other
     // choices personalize the prompt, not the detector or risk classification.
     if(value==='loss')send({type:'answer-harm',kind:'loss',answer:'yes'});
@@ -197,13 +195,12 @@ export function App() {
     const current=stateRef.current;
     if(current.description?.source==='scenario'){
       reset(false);
-      setNotice('काल्पनिक उदाहरण साफ़ किया गया। अपने नए मामले के लिए कॉल की स्थिति चुनें, फिर बोलिए।');
-      gate.current?.focus();return;
+      setNotice('काल्पनिक उदाहरण साफ़ किया गया। अपने मामले के लिए फिर बोलिए।');
+      return;
     }
     if(current.callStatus!=='inactive'||!current.visible||document.visibilityState!=='visible'){
-      setNotice('पहले बताइए कि संदिग्ध कॉल अभी चालू है या नहीं। आवाज़ बंद है।');
-      if(resultGate.current)resultGate.current.open=true;
-      gate.current?.focus();return;
+      setNotice('आवाज़ अभी उपलब्ध नहीं है। पेज खोलकर फिर कोशिश करें या लिखें।');
+      return;
     }
     const failure=speechAvailability(window.isSecureContext, browserRecognitionFactory(window));
     if(failure){setNotice(errorCopy[failure]);setShowFallback(true);return;}
@@ -257,20 +254,12 @@ export function App() {
     event.preventDefault();
     const next=descriptionEvent(state,draft,editingExample?'scenario':'typed');
     if(!next){setNotice('कुछ लिखिए या उदाहरण चुनें। खाली विवरण का आकलन नहीं किया गया।');return;}
-    setView('case');send(next);setDraft(emptyDraft());setNotice('');setEditingExample(false);
+    setView('case');send(next);if(editingExample)send({type:'enter-post-call'});setDraft(emptyDraft());setNotice('');setEditingExample(false);
   }
   function chooseExample(text:string){
     const next=descriptionEvent(state,editDraft(text,emptyDraft()),'scenario');
-    if(next){setView('case');send(next);setDraft(emptyDraft());setShowFallback(false);setNotice('');setEditingExample(false);}
+    if(next){setView('case');send(next);send({type:'enter-post-call'});setDraft(emptyDraft());setShowFallback(false);setNotice('');setEditingExample(false);}
   }
-  const callGate=(
-    <fieldset className="panel gate" data-call-status={state.callStatus} ref={gate} tabIndex={-1} aria-describedby="gate-help">
-      <legend>क्या संदिग्ध कॉल अभी चालू है?</legend>
-      <div className="choices">{CALL_OPTIONS.map(([status,label])=><button type="button" key={status} aria-pressed={state.callStatus===status}
-        onClick={()=>{send({type:'set-call-status',status});setNotice('');}}>{label}</button>)}</div>
-      <p id="gate-help">{state.callStatus==='inactive'?'कॉल बंद है।': 'आवाज़ बंद है। कॉल काटें या सिर्फ मैसेज आया है तो ‘नहीं’ चुनें।'}</p>
-    </fieldset>
-  );
   const reviewControls=state.description?(<details key={state.sessionId+':'+state.revision} className="panel review-panel" open={!state.description.confirmed}><summary id="review-title">{state.description.confirmed?'अपना विवरण देखें या सुधारें':'क्या मैंने सही समझा?'}</summary>
         <p className="transcript" data-transcript>{state.description.sanitized.text}</p>
         {state.description.sanitized.masks.length>0&&<p>गोपनीय जानकारी छिपाने की कोशिश की गई है। उसे फिर से न लिखें।</p>}
@@ -287,11 +276,12 @@ export function App() {
         {!isExample&&<p>नुकसान के पुराने जवाब बने रहेंगे। अलग मामले के लिए नया मामला चुनें।</p>}
       </details>):null;
   const audioControls=showAudio?(<section className="audio-panel compact-audio" aria-label="आवाज़ में सलाह">
+      {!entryView&&<p className="post-call-note">कॉल चालू हो तो पहले काटें।</p>}
       <button type="button" className="secondary" disabled={!audioAllowed} aria-describedby="audio-status"
         onClick={()=>send({type:'replay'})}><Icon name="sound"/>{kokoroAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
       {audioBusy&&<button type="button" className="secondary" onClick={()=>send({type:'stop-audio'})}>सलाह बंद करें</button>}
       <p id="audio-status" role="status">{!kokoroAssetsReady?'आवाज़ उपलब्ध नहीं है। लिखी सलाह पढ़ें।':
-        !audioAllowed?'कॉल काटकर पुष्टि करें और माइक बंद होने पर सलाह सुनें।':
+        !audioAllowed?'माइक बंद होने पर सलाह सुनें।':
         audioStatus==='failed'?'आवाज़ नहीं चल सकी। फिर सुनिए या लिखी सलाह पढ़ें।':
         audioStatus==='loading'?'हिंदी आवाज़ तैयार हो रही है।':audioStatus==='playing'?'हिंदी सलाह चल रही है।':''}</p>
       {audioPreview.length>0&&<details><summary>सलाह के शब्द और अन्य आवाज़ विकल्प</summary>
@@ -319,13 +309,13 @@ export function App() {
     </header>
     <button type="button" className="emergency primary" onClick={()=>{
       if(isExample)reset(false);
-      setStage('flow');setIssue('loss');setView('case');send({type:'emergency'});setNotice('');setDraft(emptyDraft());setShowFallback(false);setEditingExample(false);
+      setStage('flow');setIssue('loss');setView('case');send({type:'enter-post-call'});send({type:'emergency'});setNotice('');setDraft(emptyDraft());setShowFallback(false);setEditingExample(false);
     }}>
       <Icon name="alert"/>पैसे भेज दिए या खाते से कटे?<Icon name="arrow"/>
     </button></div>
 
     <p role="status" className="status" aria-live="polite">{notice}</p>
-    {stage==='age'?<AgeStep advance={()=>setStage('issue')}/>:stage==='issue'?<IssueStep choose={chooseIssue} practice={()=>{setStage('flow');changeView('examples');}}/>:<>
+    {stage==='age'?<AgeStep advance={()=>setStage('issue')}/>:stage==='issue'?<IssueStep choose={chooseIssue} practice={()=>{setStage('flow');send({type:'enter-post-call'});changeView('examples');}}/>:<>
     <div className="view-heading"><h2 ref={viewTitle} tabIndex={-1}>{currentView==='examples'?'काल्पनिक उदाहरण':currentView==='report'?'रिपोर्ट और सहायता':currentView==='family'?'परिवार से मदद':currentView==='privacy'?'आपकी गोपनीयता':onQuestions?'कुछ जरूरी बातें':state.screen==='listening'?'आप बोल रहे हैं':isResult?'आपका आकलन':ISSUE_PROMPT[issue]}</h2>
       {currentView!=='case'&&<button type="button" className="quiet back-link" onClick={()=>changeView('case')}>जाँच पर वापस</button>}
     </div>
@@ -338,11 +328,9 @@ export function App() {
         <h2>पहले रुकिए।</h2><Baseline/>
       </section>}
       <div className="interaction">
-    {callGate}
-
     {!isResult&&<section className="panel voice-panel" aria-label="विवरण देने के तरीके">
       {state.screen==='input'&&<h2>आपका विवरण</h2>}
-      <p id="voice-status" className="voice-status">{state.screen==='listening'?'सुन रहे हैं।': 'आवाज़ पहचान के लिए ब्राउज़र ऑनलाइन सेवा इस्तेमाल कर सकता है।'}</p>
+      <p id="voice-status" className="voice-status">{state.screen==='listening'?'सुन रहे हैं।': 'कॉल चालू हो तो पहले काटें। आवाज़ पहचान के लिए ब्राउज़र ऑनलाइन सेवा इस्तेमाल कर सकता है।'}</p>
       <p className="privacy-callout" id="privacy"><Icon name="lock"/>OTP, PIN, कार्ड या आधार नंबर न बताएं।{state.screen==='listening'&&' ब्राउज़र आवाज़ ऑनलाइन भेज सकता है।'}</p>
       {state.screen!=='listening'&&<div className="entry-actions">
         <button type="button" className="primary mic" aria-describedby="voice-status privacy" onClick={()=>mic()}><span className="mic-symbol"><Icon name="mic"/></span>बोलिए</button>
@@ -402,7 +390,6 @@ export function App() {
     {currentView==='family'&&<FamilyPreview key={state.sessionId} expanded example={isExample} trustedDevice={guidance.harm.modules.includes('DEVICE')||guidance.harm.modules.includes('FORWARD')}/>}
     {currentView==='privacy'&&<section className="panel privacy-footer"><p>{PRIVACY}</p><p>{DISCLAIMER}</p><p>तत्काल शारीरिक खतरे में स्थानीय आपातकालीन मदद लें।</p></section>}
     {state.emergency&&<button type="button" className="quiet" onClick={()=>send({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
-    {!entryView&&(state.callStatus!=='inactive'||!onCase)&&<details ref={resultGate} className="context-gate optional-gate" key={currentView+':'+state.sessionId}><summary>कॉल की स्थिति बदलें · {state.callStatus==='inactive'?'कॉल बंद':state.callStatus==='active'?'कॉल चालू':'पता नहीं'}</summary>{callGate}</details>}
 
 
     <div className="utility-footer">
@@ -411,7 +398,6 @@ export function App() {
       <details ref={moreMenu} className="more-menu" onToggle={event=>{if(!event.currentTarget.open){const ai=event.currentTarget.querySelector<HTMLDetailsElement>('.experimental-ai');if(ai)ai.open=false;}}}><summary>और मदद व विकल्प</summary>
         {entryView&&!guidance.harm.modules.length&&audioControls}
         {onCase&&isResult&&state.description?.confirmed&&reviewControls}
-        {!entryView&&onCase&&state.callStatus==='inactive'&&<details ref={resultGate} className="context-gate optional-gate" key={currentView+':'+state.sessionId}><summary>कॉल की स्थिति बदलें · {state.callStatus==='inactive'?'कॉल बंद':state.callStatus==='active'?'कॉल चालू':'पता नहीं'}</summary>{callGate}</details>}
         {onCase&&isResult&&canUseContext(state)&&<details key={state.sessionId+':'+state.revision} className="panel experimental-ai" onToggle={event=>{if(!event.currentTarget.open){contextOwner.current.invalidate();setAiPanelEpoch(v=>v+1);}}}><summary>अतिरिक्त AI परीक्षण (काल्पनिक)</summary><ContextAssist key={state.sessionId+':'+state.revision+':'+aiPanelEpoch} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/></details>}
         {!isResult&&<button type="button" className="quiet reset-button" onClick={()=>reset()}><Icon name="reset"/>नया मामला / सब साफ़ करें</button>}
         <nav className="main-nav" aria-label="अन्य मदद">{NAV.map(item=><button type="button" key={item.view} data-nav={item.view}

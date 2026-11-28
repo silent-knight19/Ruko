@@ -227,3 +227,26 @@ describe('Phase 2 security audit state boundaries',()=>{
     expect(real.description?.source).toBe('voice');
   });
 });
+
+describe('participant-authorized post-call entry',()=>{
+  it('opens a post-call interaction without claiming device observation, capture or autoplay',()=>{
+    const fresh=initialIncident();
+    const entry=reduce(fresh,{type:'enter-post-call'});
+    expect(entry.callStatus).toBe('inactive');
+    expect(entry.recognition).toBe('idle');
+    expect(incidentAudioPlan(entry)).toEqual([]);
+    expect(entry.description).toBeNull();
+    expect(entry.answers).toEqual(fresh.answers);
+    expect(reduce(entry,{type:'start-recognition'}).recognition).toBe('listening');
+    expect(reduce(entry,{type:'reset'}).callStatus).toBe('unknown');
+  });
+  it('does not bypass hidden-page or fictional-source capture restrictions',()=>{
+    const hidden=reduce(reduce(initialIncident(),{type:'visibility',visible:false}),{type:'enter-post-call'});
+    expect(reduce(hidden,{type:'start-recognition'})).toBe(hidden);
+    expect(reduce(hidden,{type:'replay'})).toBe(hidden);
+    const example=reduce(initialIncident(),{type:'describe',source:'scenario',token:revisionToken(initialIncident()),sanitized,analysis:safeAnalysis});
+    const entry=reduce(example,{type:'enter-post-call'});
+    expect(reduce(entry,{type:'start-recognition'})).toBe(entry);
+    expect(incidentAudioPlan(entry)).toEqual([]);
+  });
+});
