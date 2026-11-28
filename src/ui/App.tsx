@@ -95,9 +95,12 @@ export function App() {
       },
     });
     const onVisibility=()=>send({type:'visibility',visible:document.visibilityState==='visible'});
+    const onPageHide=()=>send({type:'visibility',visible:false});
     document.addEventListener('visibilitychange',onVisibility);
+    window.addEventListener('pagehide',onPageHide);
     return ()=>{
       document.removeEventListener('visibilitychange',onVisibility);
+      window.removeEventListener('pagehide',onPageHide);
       captureToken.current=null;
       captureRef.current?.dispose();captureRef.current=null;
     };
@@ -166,7 +169,13 @@ export function App() {
     const next=descriptionEvent(state,editDraft(text,emptyDraft()),'scenario');
     if(next){send(next);setDraft(emptyDraft());setExamples(false);setNotice('');setEditingExample(false);}
   }
-  return <main className="shell" aria-labelledby="ruko-title" data-app="ruko" data-screen={state.screen}>
+  return <main className="shell" aria-labelledby="ruko-title" data-app="ruko" data-screen={state.screen}
+    onClickCapture={event=>{
+      // Existing official links remain user-initiated. Before an external
+      // handoff, abort recognition and invalidate any future audio queue.
+      if(event.target instanceof Element && event.target.closest('a[href]'))
+        send({type:'external-handoff'});
+    }}>
     <header className="brand"><p className="eyebrow">सावधानी पहले</p><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">(Ruko)</span></h1>
       <p>कॉल या मैसेज में क्या कहा गया, बताइए।</p></header>
     <button type="button" className="emergency primary" onClick={()=>{
