@@ -1,6 +1,8 @@
 import { buildKokoroInputs,encodeKokoroWav,parseKokoroRequest } from './kokoro-contract';
 import { KOKORO_ASSETS,KOKORO_MAX_SAMPLES } from './kokoro-assets';
 import { parseTokenManifest,kokoroThreadCount } from './kokoro-runtime';
+import { DeepgramFirst } from './deepgram';
+const cloud=new DeepgramFirst();
 import type { TokenManifest } from './kokoro-runtime';
 type Tensor={data:unknown;dims:readonly number[];dispose?:()=>void};
 type Session={run:(feeds:Record<string,Tensor>)=>Promise<Record<string,Tensor>>;inputNames:readonly string[];outputNames:readonly string[]};
@@ -69,6 +71,8 @@ scope.onmessage=async event=>{
     const key=request.clip+':'+request.segment;
     const cached=cache.get(key);
     if(cached){progress('cache');const wav=cached.slice(0);scope.postMessage({ok:true,request,wav},[wav]);return;}
+    const remote=await cloud.sentence({clip:request.clip,segment:request.segment});
+    if(remote){remember(key,remote.slice(0));scope.postMessage({ok:true,request,wav:remote},[remote]);return;}
     const {ort,session,manifest,voice}=await(initialized??=init(progress));
     progress('inputs');
     const input=buildKokoroInputs(manifest.clips[request.clip].segments[request.segment]!.tokens,voice);

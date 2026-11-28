@@ -30,3 +30,16 @@ await request('/api/context/extract?debug=true',post,404);
 await request('/api/context/extract',{},405);
 await request('/api/context/unknown',{},404);
 console.log('Private dual-provider gateway HTTP smoke: default off, no-key disabled, request boundary checks passed; no provider requests.');
+
+const staticTts=await fetch('http://localhost:3000/api/tts/capabilities',{signal:AbortSignal.timeout(5000)});
+assert.equal(staticTts.status,200);assert.equal(await staticTts.text(),'0');
+const speechCaps=await request('/api/tts/capabilities',{},200);
+assert.equal(speechCaps.headers.get('content-length'),'1');assert.equal(await speechCaps.text(),'0');
+const speech={method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({clip:'stop_first',segment:0})};
+await request('/api/tts/clip',speech,503);
+await request('/api/tts/clip',{...speech,headers:{...speech.headers,origin:'https://example.test'}},403);
+await request('/api/tts/clip',{...speech,headers:{'content-type':'application/json'}},403);
+await request('/api/tts/clip',{...speech,body:'{broken'},400);
+await request('/api/tts/clip',{...speech,headers:{...speech.headers,'content-type':'text/plain'}},415);
+await request('/api/tts/clip',{},405);
+console.log('Deepgram speech gateway default off, no-key and cross-origin boundaries verified; no paid provider calls.');
