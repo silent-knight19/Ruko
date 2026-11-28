@@ -1,0 +1,33 @@
+* { box-sizing: border-box; }
+:root {
+  font-family: system-ui, "Noto Sans Devanagari", "Mangal", sans-serif;
+  color: #16272c;
+  background: #f5f7f6;
+  font-size: 20px;
+  line-height: 1.65;
+  font-synthesis: none;
+}
+body { margin: 0; }
+.shell {
+  width: min(100%, 42rem);
+  margin-inline: auto;
+  padding: clamp(0.8rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+h1, h2, p { margin-block: 0 0.7rem; }
+h1 { font-size: clamp(2rem, 7vw, 3rem); line-height: 1.2; }
+h1 span { font-size: 0.56em; }
+h2 { font-size: 1.25rem; line-height: 1.45; }
+.eyebrow { color: #185947; font-weight: 700; }
+.panel {
+  background: white;
+  border: 2px solid #c7d8d1;
+  border-radius: 0.7rem;
+  padding: 1rem;
+  margin-block: 1rem;
+}
+ol { padding-inline-start: 1.5rem; margin-block: 0; }
+li + li { margin-block-start: 0.4rem; }
+.urgent { border-color: #922a2a; background: #fff2f1; color: #751d1d; }
+.status { color: #394c54; }
+:focus-visible { outline: 3px solid #185947; outline-offset: 4px; }
