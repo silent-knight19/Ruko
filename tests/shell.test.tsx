@@ -15,8 +15,9 @@ describe('typed journey shell',()=>{
     expect(markup).toContain('1930');
     expect(markup).toContain('आवाज़ बंद है');
   });
-  it('honestly marks media unavailable while exposing typing and examples',()=>{
-    expect(markup).toContain('आवाज़ की सुविधा अभी उपलब्ध नहीं है');
+  it('honestly discloses browser speech service and pending recorded audio with typing fallback',()=>{
+    expect(markup).toContain('ब्राउज़र आवाज़ पहचान के लिए इंटरनेट सेवा');
+    expect(markup).toContain('सलाह सुनिए (अभी उपलब्ध नहीं)');
     expect(markup).toContain('लिखकर बताइए');
     expect(markup).toContain('उदाहरण / स्थिति चुनें');
     expect(markup).toContain('disabled=""');
