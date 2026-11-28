@@ -8,30 +8,34 @@ const BANK=/\b(?:bank|kyc|otp|cvv|pin|account|card)\b/iu;
 const AUTH=/\b(?:cbi|police|officer|authority|rto|customs|arrest|warrant|custody)\b/iu;
 const VIDEO=/\b(?:video call|video|screen share|screen sharing)\b/iu;
 const FORWARD=/\b(?:call forward|forwarding|forward code)\b/iu;
-const DEVICE=/\b(?:app|apk|anydesk|teamviewer|screen share|screen sharing|remote control)\b/iu;
+const DEVICE=/\b(?:app|apk|anydesk|teamviewer|screen share|screen sharing|sharing my screen|sharing screen|remote access|remote control)\b/iu;
 const PAYMENT=/\b(?:money|payment|transfer|deposit|upi|collect request|rupees|thousand|pay|paid|send|sent)\b/iu;
 const THREAT=/\b(?:threat|threatened|warrant|custody|will close|arrest warrant|under police threat)\b|वरना|घर आएगी/iu;
 const DEMAND=/\b(?:asked|ask|asks|asking|said|says|demand|demands|demanded|told|instructed|insisted|made| करवाया)\b|को कहा|को\s+said/iu;
 const NEG=/\b(?:not|never|dont|don't|didn't|did not|no|na|refused)\b/iu;
 const EDU=/\b(?:educational|education|awareness|training|news|example of|scammers often|fraudsters often)\b|(?:बेटे|बेटी|दोस्त).{0,24}ठग|समाचार|जागरूकता/iu;
+const DIRECT_ACTOR=/\b(?:caller|they|he|she|officer|bank|police)\b.{0,40}\b(?:ask|asks|asked|tell|tells|told|said|says|instructed|demanded|requested)\b/iu;
+const NOT_REQUIRED=/\b(?:not required|not needed|need not|no need)\b|(?:जरूरत|ज़रूरत|आवश्यकता)\s+not/iu;
 const VERIFIED=/\b(?:i called|user initiated|independently)\b.*\b(?:official|verified)\b|\b(?:official|verified)\b.*\b(?:support app|portal|branch)\b/iu;
 
 function secretDemand(t:string):boolean{
   if(!SECRET.test(t))return false;
+  if(NOT_REQUIRED.test(t)&&!/\b(?:asked|demanded|requested)\b.{0,35}\b(?:otp|cvv|pin|password)\b/iu.test(t))return false;
   // A request initiated by the user to a bank is not a caller solicitation.
   if(/^\s*(?:i|we|user)\s+(?:asked|requested)\b.{0,35}\b(?:bank|branch|official portal)\b/iu.test(t)
     &&!/\b(?:caller|they|he|she)\s+(?:asked|demanded|requested)\b/iu.test(t))return false;
   if(/(?:delivery|parcel|order)\s*(?:otp|code)/iu.test(t)&&!/\b(?:banking|bank|card|upi|cvv|pin)\b/iu.test(t))return false;
   if(/\b(?:not|never|no|didn't|did not)\b.{0,30}\b(?:ask|asked|request|said|tell|share|send)\b/iu.test(t)
-    ||/\b(?:otp|cvv|pin|password)\b.{0,22}\b(?:not|dont|don't|na|never)\b.{0,12}\b(?:ask|asked|tell|share|give|told)\b/iu.test(t)
+    ||/\b(?:otp|cvv|pin|password)\b.{0,22}\b(?:not|dont|don't|na|never)\b.{0,12}\b(?:ask|asked|requested|demanded|tell|share|give|told)\b/iu.test(t)
     ||/\b(?:dont|don't|na|never)\b.{0,15}\b(?:tell|share|give)\b/iu.test(t)) return false;
   // A request and the user's later refusal are not the same proposition.
-  return /\b(?:asked|ask|demanded|requested|demands)\b.{0,35}\b(?:otp|cvv|pin|password)\b/iu.test(t)
-    ||/\b(?:otp|cvv|pin|password)\b.{0,30}\b(?:asked|ask|tell|share|give|send)\b/iu.test(t)
+  return /\b(?:asked|ask|asks|asking|demanded|requested|demands)\b.{0,35}\b(?:otp|cvv|pin|password)\b/iu.test(t)
+    ||/\b(?:otp|cvv|pin|password)\b.{0,30}\b(?:asked|ask|requested|demanded|tell|share|give|send)\b/iu.test(t)
     ||/\b(?:tell|share|give|send)\b.{0,28}\b(?:otp|cvv|pin|password)\b/iu.test(t);
 }
 function paymentDemand(t:string):boolean{
   if(!PAYMENT.test(t))return false;
+  if(NOT_REQUIRED.test(t)&&!/\b(?:asked|demanded|requested)\b.{0,35}\b(?:money|payment|transfer|deposit)\b/iu.test(t))return false;
   if(/\b(?:not|never|no|dont|don't|didn't|did not)\b.{0,35}\b(?:said|ask|asked|send|pay|payment|transfer|deposit)\b/iu.test(t)
     ||/\b(?:money|payment|transfer|send|pay)\b.{0,16}\b(?:not|dont|don't|never)\b.{0,12}\b(?:send|pay|asked|give)\b/iu.test(t))return false;
   if(/\b(?:sent|paid)\b/iu.test(t)&&!/\b(?:send|transfer|deposit|demand|demands|asked)\b/iu.test(t))return false;
@@ -45,7 +49,7 @@ function isolation(t:string):boolean{
     /\b(?:dont|don't|not|never)\b.{0,12}\b(?:tell|inform)\b.{0,25}\b(?:anyone|family|mother|mummy|anybody)\b/iu.test(t);
 }
 function control(t:string):boolean{
-  return VIDEO.test(t)&&/\b(?:stay|keep on|remain|must|keep|not leave|not disconnect)\b/iu.test(t);
+  return VIDEO.test(t)&&!/\b(?:not|never|dont|don't)\b.{0,15}\b(?:stay|remain|keep on)\b/iu.test(t)&&/\b(?:stay|keep on|remain|must|keep|not leave|not disconnect)\b/iu.test(t);
 }
 function remoteArrest(t:string):boolean{
   return /\bdigital arrest\b/iu.test(t)&&DEMAND.test(t)||
@@ -54,13 +58,20 @@ function remoteArrest(t:string):boolean{
 }
 function hint(p=false,n=false,u=false):HarmHint{return {positive:p,negative:n,uncertain:u};}
 function combine(a:HarmHint,b:HarmHint):HarmHint{return hint(a.positive||b.positive,a.negative||b.negative,a.uncertain||b.uncertain);}
-function harmFor(t:string,verified:boolean):Partial<Record<HarmKind,HarmHint>>{
+function harmFor(t:string,verified:boolean,callerContext:boolean):Partial<Record<HarmKind,HarmHint>>{
   const result:Partial<Record<HarmKind,HarmHint>>={};
   const lossUnknown=/\bunsure\b|पता not|पता नहीं|not sure|unknown whether/iu.test(t)&&/\b(?:money|account|debit|debited)\b/iu.test(t);
   const lossNeg=/\b(?:money|payment|paise)\b.{0,18}\b(?:not|no)\b.{0,18}\b(?:sent|send|debited|दिए|दिया|दिये)\b|\b(?:no loss|no payment|not paid|didn't pay|did not pay|money not debited|no money debited)\b/iu.test(t);
-  const lossPos=/\b(?:unauthorized debit|unknown debit|money debited|money has been debited|money sent|money paid|paid|sent money|money.{0,35}sent|account.{0,35}debited|money.{0,25}debited|debited)\b/iu.test(t)&&!lossNeg&&!lossUnknown&&
-    !/\b(?:asked|demanded|to be debited|will be debited)\b/iu.test(t);
-  if(lossUnknown||lossNeg||lossPos)result.loss=hint(lossPos,lossNeg,lossUnknown);
+  const actualDebit=/\b(?:unauthorized debit|unknown debit|money debited|money has been debited|account.{0,35}debited|money.{0,25}debited|debited|account.{0,20}(?:drained|emptied))\b/iu.test(t);
+  const explicitSuspicion=/\b(?:caller|scam|fraud|coercion|threat|unknown|unauthorized|safe account)\b/iu.test(t);
+  const actualTransfer=/\b(?:money sent|money paid|sent money|money.{0,35}sent|lost money|transferred money|money.{0,20}transferred)\b/iu.test(t)||
+    (/\bpaid\b/iu.test(t)&&(callerContext||explicitSuspicion));
+  const ordinaryPayment=/\b(?:bill|rent|groceries|fees|legitimate purchase|verified merchant|own account)\b/iu.test(t)&&!explicitSuspicion;
+  const laterRefusal=/\b(?:did not|didn't|not)\s+(?:pay|send|transfer)\b.{0,25}\b(?:again|second time|more)\b/iu.test(t);
+  const lossPos=(actualDebit||actualTransfer&&!ordinaryPayment)&&(!lossNeg||laterRefusal)&&!lossUnknown&&
+    !/\b(?:to be debited|will be debited)\b/iu.test(t)&&
+    (!/\b(?:asked|demanded)\b/iu.test(t)||/\b(?:i|we|user)\b.{0,25}\b(?:paid|sent|lost|transferred|debited)\b/iu.test(t));
+  if(lossUnknown||lossNeg||lossPos)result.loss=hint(lossPos,lossNeg&&!laterRefusal,lossUnknown);
   const denied=/\b(?:not|never|didn't|did not|no)\b.{0,24}\b(?:share|shared|told|tell|give|gave|disclose|disclosed|दिए|दिया)\b|\b(?:otp|cvv|pin|code)\b.{0,15}\bnot\b.{0,12}\b(?:told|shared|tell)\b|\bno secrets\b/iu.test(t);
   // The caller telling/asking the victim to disclose is not a report that
   // the victim already disclosed. Standalone past-tense victim cues remain valid.
@@ -72,11 +83,12 @@ function harmFor(t:string,verified:boolean):Partial<Record<HarmKind,HarmHint>>{
   if(denied&&(SECRET.test(t)||/didn't share it|did not share it|no secrets/iu.test(t)))result.credential=hint(false,true);
   else if(disclosed&&SECRET.test(t)&&!/\b(?:delivery|order|parcel)\s+(?:otp|code)\b/iu.test(t))result.credential=hint(true);
   else if(disclosed&&genericCode)result.credential=hint(false,false,true);
-  const installed=/\b(?:installed|install made|install करवाया|screen share did|screen shared|already installed|app install made)\b/iu.test(t);
-  const suspiciousInstallation=/\b(?:apk|anydesk|teamviewer|screen share|screen shared|screen sharing|remote control|suspect|suspicious|unknown caller)\b/iu.test(t)||
+  const installed=/\b(?:installed|install made|install करवाया|screen share did|screen shared|already installed|app install made|sharing my screen|sharing screen|remote access is active)\b/iu.test(t)||
+    /\b(?:i|we|user)\s+(?:am|are|was|were)\s+screen sharing\b/iu.test(t);
+  const suspiciousInstallation=/\b(?:apk|anydesk|teamviewer|screen share|screen shared|screen sharing|sharing my screen|sharing screen|remote access|remote control|suspect|suspicious|unknown caller)\b/iu.test(t)||
     /\b(?:caller|they|officer)\b.{0,35}\b(?:made|asked|told)\b/iu.test(t);
-  if(installed&&DEVICE.test(t)&&suspiciousInstallation&&!verified&&!/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))result.device=hint(true);
-  if(FORWARD.test(t)&&/\b(?:already enabled|enabled|activated)\b/iu.test(t)&&!NEG.test(t))result.forwarding=hint(true);
+  if(installed&&DEVICE.test(t)&&suspiciousInstallation&&!verified&&!/\b(?:refused|not installed|didn't install|did not install|not sharing|never shared|did not share)\b/iu.test(t))result.device=hint(true);
+  if(FORWARD.test(t)&&/\b(?:already enabled|enabled|activated|dialed|dialled)\b/iu.test(t)&&!NEG.test(t))result.forwarding=hint(true);
   return result;
 }
 
@@ -92,10 +104,10 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
   let secret=false,pinReceive=false,pay=false,threat=false,secrecy=false,video=false,arrest=false,apk=false,forward=false,device=false,linked=false;
   let authority=false,requestAuthority=false,pretextVideo=false,educational=false,callerContext=false,deviceContext=false;
   for(const {text:t,span} of pieces){
-    const educationalClause=EDU.test(t);
-    const unsolicited=/\b(?:caller|they|he|she|officer)\b.{0,30}\b(?:asked|told|said|instructed|demanded)\b/iu.test(t);
+    const educationalClause=EDU.test(t)&&!DIRECT_ACTOR.test(t)&&!/\b(?:i|we|user)\b.{0,25}\b(?:paid|sent|lost|installed|shared|disclosed|transferred)\b/iu.test(t);
+    const unsolicited=DIRECT_ACTOR.test(t);
     const verifiedClause=!unsolicited&&(VERIFIED.test(t) || (verified && /\bofficial support app\b/iu.test(t)));
-    const h=educationalClause?{}:harmFor(t,verifiedClause);
+    const h=educationalClause?{}:harmFor(t,verifiedClause,callerContext);
     if(!educationalClause&&!verifiedClause&&deviceContext&&/\b(?:already installed|installed)\b/iu.test(t)&&
         !/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))h.device=hint(true);
     for(const kind of Object.keys(h) as HarmKind[]){const v=h[kind];if(v){harms[kind]=combine(harms[kind],v);if(v.positive||v.uncertain)add('harm',span);}}
@@ -103,7 +115,7 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     if(DELIVERY.test(t))playbooks.add('COURIER');
     if(educationalClause){educational=true;continue;}
     const a=AUTH.test(t);const v=VIDEO.test(t);
-    const p=paymentDemand(t)||(!NEG.test(t)&&callerContext&&/\b(?:money send|send money|pay now|deposit)\b/iu.test(t));
+    const p=paymentDemand(t)||(!NOT_REQUIRED.test(t)&&!NEG.test(t)&&callerContext&&/\b(?:money send|send money|pay now|deposit)\b/iu.test(t));
     const s=secretDemand(t);const iso=isolation(t)&&!/(?:\b(?:otp|pin|cvv|password)\b.{0,20}\banyone\b|\banyone\b.{0,15}\b(?:otp|pin|cvv|password)\b)/iu.test(t);
     const ctrl=control(t);const thr=THREAT.test(t)&&!/\b(?:no|not|never)\b.{0,16}\bthreat\b/iu.test(t)&&
       (DEMAND.test(t)||callerContext||/\b(?:threat|threatened|will close|under police threat)\b|वरना|घर आएगी/iu.test(t));

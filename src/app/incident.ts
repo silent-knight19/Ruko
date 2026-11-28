@@ -2,7 +2,7 @@ import { selectAudioPlan } from '../domain/audio-plan';
 import type { AudioIntent, RecognitionStatus } from '../domain/audio-plan';
 import { deriveGuidance } from '../domain/guidance';
 import {
-  emptyEligibility, emptyHarmAnswers,
+  emptyEligibility, emptyHarmAnswers, HARM_KINDS,
 } from '../domain/types';
 import type {
   AnalysisResult, CallStatus, ClarificationFact, HarmAnswers, HarmAssertions, HarmCorrections,
@@ -118,8 +118,23 @@ function acceptDescription(state: IncidentState, sanitized: SanitizedDescription
   // Empty input cannot manufacture a verdict. Prior explicit harm remains accessible.
   const next = invalidate(state);
   if (sanitized.text.trim().length === 0) return { ...next, screen: 'input' };
+  // A description revision is not a new incident. Preserve unresolved prior
+  // affirmative narrative harm and contradictions; an explicit correction
+  // overrides the previous narrative before carrying it forward.
+  const priorAnswers = { ...state.priorAnswers };
+  for (const kind of HARM_KINDS) {
+    const old = state.description?.analysis.harmHints[kind];
+    const corrected = state.corrections[kind];
+    const positive = corrected === undefined ? old?.positive === true : corrected === 'yes';
+    const negative = corrected === undefined ? old?.negative === true : corrected === 'no';
+    const existing = priorAnswers[kind];
+    if (positive || negative || existing) priorAnswers[kind] = {
+      positive: positive || existing?.positive === true,
+      negative: negative || existing?.negative === true,
+    };
+  }
   return resultScreen({ ...next, description: { sanitized, analysis, source, confirmed: false, clarification: null },
-    corrections: {}, eligibility: emptyEligibility() });
+    priorAnswers, corrections: {}, eligibility: emptyEligibility() });
 }
 function settleInterruptedCapture(state: IncidentState): Screen {
   return state.screen === 'listening' ? 'input' : state.screen;

@@ -1,7 +1,7 @@
 import type { MaskKind, MaskOccurrence, SanitizedDescription } from './types';
 
 export const MASK = '[गोपनीय जानकारी छिपाई गई]';
-const SECRET = /(?:\b(?:otp|pin|cvv|password|passcode|verification code|security code|bank code|banking code)\b|ओटीपी|ओ टी पी|पिन|सीवीवी|पासवर्ड|वेरिफिकेशन कोड)/giu;
+const SECRET = /(?:\b(?:otp|pin|cvv|password|passcode|verification code|security code|bank code|banking code)\b|ओ[\s-]*टी[\s-]*पी|पिन|सीवीवी|पासवर्ड|वेरिफिकेशन कोड)/giu;
 const DELIVERY = /(?:delivery|parcel|order|डिलीवरी|पार्सल|ऑर्डर)\s*(?:code|otp|कोड|ओटीपी)/iu;
 const BANK = /(?:bank|banking|card|upi|account|बैंक|कार्ड|यूपीआई|खात[ेा])/iu;
 const CODE = /(?:code|कोड)/iu;
@@ -10,11 +10,13 @@ const AMOUNT = /(?:₹|rs\.?|inr|rupees?|रुपये|रुपए|रुप�
 const DIGIT_WORD = '(?:zero|one|two|three|four|five|six|seven|eight|nine|शून्य|जीरो|ज़ीरो|एक|दो|तीन|चार|पांच|पाँच|पाँच|छह|छ:|सात|आठ|नौ|दस)';
 const NUMBER_WORDS = new RegExp('(?<![\\p{L}\\p{M}])'+DIGIT_WORD+'(?:[\\s-]+'+DIGIT_WORD+')*(?![\\p{L}\\p{M}])','giu');
 const NUMBER_RUN = /\d(?:[\d \t\u00a0-]*\d)?(?:,\d{3})*/g;
+const SECRET_FRAGMENT = /\d(?:[.,/: \t\u00a0-]*\d)+/gu;
+const MIXED_TOKEN = /[a-zA-Z0-9]+(?:[-_.][a-zA-Z0-9]+)*/gu;
 const HANDLE = /[\p{L}\p{N}._+-]+@[\p{L}\p{N}._-]+/gu;
 const DIAL = /\*(?:401|21)(?:[ \t*-]*\d+)*#?/g;
 const DELIMITER = /[.!?;\n]|,(?!\d)|\b(?:but|then|phir)\b|लेकिन|परंतु/iu;
 export function normalizeDigits(text: string): string {
-  return text.normalize('NFKC').replace(/[०-९]/g, digit => String(digit.charCodeAt(0)-0x966))
+  return text.normalize('NFKC').replace(/\u200b|\u200c|\u200d/gu,'').replace(/[०-९]/g, digit => String(digit.charCodeAt(0)-0x966))
     .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0)-0x660))
     .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0)-0x6f0));
 }
@@ -54,7 +56,7 @@ function secretKind(left: string, right: string): MaskKind | null {
 export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): SanitizedSegment {
   const text = normalizeDigits(raw);
   const replacements: Replacement[] = [];
-  const onlyFragments=(value:string)=>value.replace(NUMBER_WORDS,'').replace(/[\d\s,-]/gu,'').length===0;
+  const onlyFragments=(value:string)=>value.replace(NUMBER_WORDS,'').replace(/[\d\s.,/:-]/gu,'').length===0;
   const pendingAt=(start:number)=>options.pending&&onlyFragments(text.slice(0,start))?options.pending:null;
   const add = (start: number,end: number,kind: MaskKind,replacement?: string) => {
     if (start >= end || replacements.some(r => start < r.end && end > r.start)) return;
@@ -84,6 +86,28 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
   }
   for(const match of text.matchAll(HANDLE)) add(match.index,match.index+match[0].length,'identifier');
   for(const match of text.matchAll(DIAL)) add(match.index,match.index+match[0].length,'identifier','call forward '+MASK);
+  // Explicit secret context owns separated runs before ordinary punctuation
+  // becomes a clause boundary. Preserve nonsecret currency and identifier rules.
+  for(const match of text.matchAll(MIXED_TOKEN)){
+    if(!/\p{L}/u.test(match[0])||!/\d/u.test(match[0]))continue;
+    const {left,right}=nearby(text,match.index,match.index+match[0].length);
+    const kind=pendingAt(match.index)??secretKind(left,right);
+    if(kind) add(match.index,match.index+match[0].length,kind);
+  }
+  for(const match of text.matchAll(SECRET_FRAGMENT)){
+    const {left,right}=nearby(text,match.index,match.index+match[0].length);
+    const kind=pendingAt(match.index)??secretKind(left,right);
+    if(kind) add(match.index,match.index+match[0].length,kind);
+  }
+  const assignedCode=/(?:\b(?:otp|cvv|pin|verification code|security code|bank code|banking code)\b|ओ[\s-]*टी[\s-]*पी|पिन|सीवीवी)\s*(?:[:=]\s*|\bis\s+|है\s+)(\S+)/giu;
+  for(const m of text.matchAll(assignedCode)){
+    const v=m[1];
+    if(!v||!/\d/u.test(v))continue;
+    const start=m.index+m[0].length-v.length;
+    if(text.startsWith(MASK,start))continue;
+    const context=nearby(text,start,start+v.length);
+    add(start,start+v.length,secretKind(context.left,context.right)??'ambiguous-otp');
+  }
   for(const match of text.matchAll(NUMBER_RUN)){
     const start=match.index,end=start+match[0].length;
     const {left,right}=nearby(text,start,end);

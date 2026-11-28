@@ -43,3 +43,20 @@ describe('typed boundary',()=>{
     expect(incidentReducer(result,second).description?.analysis.risk).toBe('UNCLEAR');
   });
 });
+
+describe('audit typed fragment boundary',()=>{
+  it('sequential punctuation separated CVV stays masked on every update',()=>{
+    let d=editDraft('CVV: 1',emptyDraft());
+    for(const fragment of ['.','2','.','3']){
+      d=editDraft(d.text+fragment,d);
+      expect(d.text).not.toMatch(/\d/);
+    }
+  });
+});
+
+it('full typed replacement masks mixed codes after an earlier redaction',()=>{
+  const prior=editDraft('CVV: 1.2.3',emptyDraft());
+  const next=editDraft('Bank OTP AB12CD',prior);
+  expect(next.text).toBe('Bank OTP '+MASK);
+  expect(next.masks.map(m=>m.kind)).toEqual(['banking-secret']);
+});

@@ -14,9 +14,9 @@ export function editDraft(raw: string, previous: SanitizedDescription): Sanitize
   // bounded look-behind window that may already contain several masks.
   const last=previous.masks.at(-1);
   if(last&&last.kind!=='identifier'&&value.startsWith(previous.text)&&
-      /^[\s-]*$/u.test(previous.text.slice(last.span.end))){
+      /^[\s.,/:-]*$/u.test(previous.text.slice(last.span.end))){
     const appended=value.slice(previous.text.length);
-    if(appended&&(/^\s/u.test(appended)||/\s$/u.test(previous.text))){
+    if(appended&&(/^[\s.,/:-]/u.test(appended)||/[\s.,/:-]$/u.test(previous.text))){
       const segment=sanitizeSegment(appended,{pending:last.kind,streaming:true});
       if(segment.description.masks.length>0)return appendSanitized(previous,segment.description);
     }
