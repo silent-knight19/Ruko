@@ -321,3 +321,9 @@ button.emergency { min-height: 56px; padding-block: .4rem; margin-bottom: .6rem;
   .workspace-split .voice-panel .section-kicker { margin-bottom: 3px; }
   .workspace-split .voice-panel h2 { margin-bottom: 4px; }
 }
+
+/* Optional AI context stays secondary to immediate deterministic advice. */
+.context-panel h2 { margin-bottom: .4rem; }
+.context-preview { padding: .65rem .8rem .65rem 1.7rem; border: 1px solid var(--line); border-radius: 12px; background: #edf3eb; overflow-wrap: anywhere; }
+.context-panel fieldset { margin-top: .6rem; }
+.context-panel .choices button { min-height: 56px; }
