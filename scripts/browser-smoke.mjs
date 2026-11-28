@@ -51,16 +51,16 @@ async function expectPage(expression,message){
   await waitFor(()=>evaluate(expression),message);
 }
 const byText=(text)=>'Array.from(document.querySelectorAll("button,summary")).find(e=>e.textContent.trim()==='+JSON.stringify(text)+')';
-async function click(text){
-  const expression=byText(text);
-  await expectPage('Boolean('+expression+')','Control missing: '+text);
-  await evaluate(expression+'.click()');
+async function pointerClick(expression,label){
+  await expectPage('Boolean('+expression+')','Missing control: '+label);
+  const point=await evaluate('(()=>{const e='+expression+';e.scrollIntoView({block:"center",inline:"nearest"});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,disabled:e.disabled===true};})()');
+  assert.ok(point&&!point.disabled,'Unavailable control: '+label);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});
 }
-async function clickSelector(selector){
-  const expression='document.querySelector('+JSON.stringify(selector)+')';
-  await expectPage('Boolean('+expression+')','Missing selector '+selector);
-  await evaluate(expression+'.click()');
-}
+async function click(text){await pointerClick(byText(text),text);}
+async function clickSelector(selector){await pointerClick('document.querySelector('+JSON.stringify(selector)+')',selector);}
 async function type(text){
   await evaluate('document.querySelector("#description").focus()');
   await send('Input.insertText',{text});
@@ -78,7 +78,14 @@ async function answer(kind,value){
   assert.ok(label);
   const selector='[data-harm="'+kind+'"] [data-answer-mode="ordinary"][data-answer="'+label+'"]';
   await clickSelector(selector);
-  await expectPage('document.querySelector('+JSON.stringify(selector)+')?.getAttribute("aria-pressed")==="true"','Harm selection did not commit: '+kind+'/'+label);
+  const field='[data-harm="'+kind+'"]';
+  try{
+    await expectPage('document.querySelector('+JSON.stringify(field)+')?.dataset.selectedAnswer==='+JSON.stringify(label)+'&&document.querySelector('+JSON.stringify(selector)+')?.getAttribute("aria-pressed")==="true"','Harm selection did not commit: '+kind+'/'+label);
+  }catch(error){
+    const diagnostic=await evaluate('Array.from(document.querySelectorAll("[data-harm]")).map(e=>({kind:e.dataset.harm,selected:e.dataset.selectedAnswer,conflict:e.dataset.conflict,buttons:Array.from(e.querySelectorAll("[data-answer]")).map(b=>[b.dataset.answer,b.getAttribute("aria-pressed")])}))');
+    console.log('Harm control diagnostic (synthetic state only): '+JSON.stringify(diagnostic));
+    throw error;
+  }
 }
 async function assertLayout(width){
   await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -218,10 +225,10 @@ try{
   assert.equal(await evaluate('document.querySelector("[data-urgent]").innerText.includes("नुकसान अभी पक्का नहीं")'),true);
   await reset();
   // Actual keyboard navigation, focus indicator and Enter activation.
-  await evaluate('document.activeElement.blur()');
+  await evaluate('document.querySelector("#ruko-title").focus()');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
-  assert.equal(await evaluate('document.activeElement.tagName'),'BUTTON');
+  assert.equal(await evaluate('document.activeElement.classList.contains("emergency")'),true);
   assert.equal(await evaluate('getComputedStyle(document.activeElement).outlineStyle'),'solid');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});

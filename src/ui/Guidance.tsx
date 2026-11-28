@@ -55,7 +55,7 @@ function HarmQuestion({kind,state,guidance,dispatch,exposure=false}:{kind:HarmKi
   const hint=state.description?.analysis.harmHints[kind];
   const correction=state.corrections[kind];
   const [correcting,setCorrecting]=useState(false);
-  return <fieldset data-harm={kind} data-conflict={conflict?'yes':'no'}><legend>{exposure?EXPOSURE_QUESTION:HARM_QUESTION[kind]}</legend>
+  return <fieldset data-harm={kind} data-conflict={conflict?'yes':'no'} data-selected-answer={value}><legend>{exposure?EXPOSURE_QUESTION:HARM_QUESTION[kind]}</legend>
     {conflict&&<p className="warning" role="status">पहले और अभी की जानकारी अलग है। मदद की सलाह बनी रहेगी जब तक आप साफ़ तौर पर सुधार न करें।</p>}
     {hint?.positive&&correction===undefined&&<p>आपके विवरण से इसका संकेत मिला है। आप इसे सुधार सकते हैं।</p>}
     {hint?.negative&&correction===undefined&&!conflict&&<p>आपके विवरण में इससे इनकार किया गया है।</p>}
@@ -79,12 +79,16 @@ export function Questions({state,guidance,dispatch}:{state:IncidentState;guidanc
   };
   return <section className="panel" aria-labelledby="questions-title"><h2 id="questions-title">कुछ जरूरी बातें</h2>
     <p>जवाब देना जरूरी नहीं है। मदद अभी भी ले सकते हैं।</p>
-    {guidance.offerExposureQuestion&&<HarmQuestion key="exposure" kind="credential" state={state} guidance={guidance} dispatch={dispatch} exposure/>}
-    {riskQuestion&&<fieldset data-risk-question><legend>{RISK_QUESTION[riskQuestion]}</legend>
-      <AnswerButtons onAnswer={clarify}/><button type="button" className="quiet" onClick={()=>clarify('unknown')}>यह सवाल छोड़ें</button>
-    </fieldset>}
-    {guidance.harm.questions.filter(k=>k!=='credential'||!guidance.offerExposureQuestion).map(kind=>
-      <HarmQuestion key={kind} kind={kind} state={state} guidance={guidance} dispatch={dispatch}/>)}
+    {[
+      ...(guidance.offerExposureQuestion?['credential' as const]:[]),
+      ...(riskQuestion?['risk' as const]:[]),
+      ...guidance.harm.questions.filter(k=>k!=='credential'||!guidance.offerExposureQuestion),
+    ].map(kind=>kind==='risk'&&riskQuestion?
+      <fieldset key="risk" data-risk-question><legend>{RISK_QUESTION[riskQuestion]}</legend>
+        <AnswerButtons onAnswer={clarify}/><button type="button" className="quiet" onClick={()=>clarify('unknown')}>यह सवाल छोड़ें</button>
+      </fieldset>:kind!=='risk'?
+        <HarmQuestion key={kind} kind={kind} state={state} guidance={guidance} dispatch={dispatch}
+          exposure={kind==='credential'&&guidance.offerExposureQuestion}/>:null)}
   </section>;
 }
 export function Prevention({guidance}:{guidance:Guidance}) {
