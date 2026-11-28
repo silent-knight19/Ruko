@@ -95,10 +95,10 @@ export function effectiveAnalysis(state:IncidentState):AnalysisResult|null{
   return d.context?.confirmedLink?{...d.analysis,risk:d.analysis.risk==='UNCLEAR'?'POSSIBLY_SCAM':d.analysis.risk,suspectedCommunication:true}:d.analysis;
 }
 export function canUseContext(state:IncidentState):boolean{
-  const d=state.description;
+  const d=state.description,guidance=incidentGuidance(state);
   return Boolean(d&&d.source!=='scenario'&&d.analysis.risk!=='VERY_LIKELY_SCAM'&&!d.context?.confirmedLink&&
     state.visible&&state.callStatus==='inactive'&&state.recognition==='idle'&&
-    (state.screen==='review-result'||state.screen==='clarification')&&incidentGuidance(state).harm.modules.length===0);
+    (state.screen==='review-result'||state.screen==='clarification')&&guidance.harm.modules.length===0&&!guidance.offerExposureQuestion);
 }
 export function incidentGuidance(state: IncidentState) {
   return deriveGuidance({ analysis: effectiveAnalysis(state), confirmedContextLink:state.description?.context?.confirmedLink===true,

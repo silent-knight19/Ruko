@@ -57,3 +57,17 @@ describe('focused information architecture',()=>{
     expect(markup).toContain('पैसे भेज दिए या खाते से कटे?');
   });
 });
+
+import { Verdict } from '../src/ui/Guidance';
+import { initialIncident,incidentReducer,revisionToken } from '../src/app/incident';
+import { sanitize } from '../src/domain/sanitize';
+import { analyze } from '../src/domain/analyze';
+it('confirmed AI link never contradicts itself with a no-signal message',()=>{
+  let s=incidentReducer(initialIncident(),{type:'set-call-status',status:'inactive'});
+  const sanitized=sanitize('Someone sent a link');
+  s=incidentReducer(s,{type:'describe',token:revisionToken(s),source:'typed',sanitized,analysis:analyze(sanitized)!});
+  s=incidentReducer(s,{type:'offer-context-link',token:revisionToken(s)});
+  s=incidentReducer(s,{type:'answer-context-link',token:revisionToken(s),answer:'yes'});
+  const markup=renderToStaticMarkup(<Verdict state={s}/>);
+  expect(markup).toContain('data-context-confirmed');expect(markup).not.toContain('अभी कोई स्पष्ट संदिग्ध संकेत नहीं मिला');
+});
