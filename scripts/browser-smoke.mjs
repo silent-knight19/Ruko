@@ -157,6 +157,7 @@ try{
     assert.equal(geometry.root,'20px','Primary font size changed');
     assert.equal(geometry.overflow,false,'Desktop horizontal overflow');
     assert.ok(geometry.navWidth>=width*.88,'Excessive desktop gutters: '+JSON.stringify(geometry));
+    console.log('Viewport layout diagnostic '+width+'x'+height+': '+JSON.stringify(await evaluate('Array.from(document.querySelectorAll(".topbar,.main-nav,.view-heading,.screen-title,.workspace,.interaction,.gate,.voice-panel,.entry-actions,.privacy-callout")).map(e=>{const r=e.getBoundingClientRect();return {element:e.className,top:r.top,bottom:r.bottom,width:r.width,height:r.height};})')));
     for(const control of geometry.controls)assert.ok(!control.missing&&control.top>=0&&control.bottom<=height&&control.height>=44,'Primary control outside viewport: '+JSON.stringify({width,height,control}));
     console.log('Desktop viewport fit '+width+'x'+height+': '+JSON.stringify(geometry.controls));
   }

@@ -291,3 +291,24 @@ button.emergency { min-height: 56px; padding-block: .4rem; margin-bottom: .6rem;
   .entry-actions .mic { min-height: 76px; }
   .main-nav button { padding: 6px 3px; }
 }
+
+/* Short laptop viewports: put the two input steps next to each other.
+   DOM order remains safety → gate → voice/text, with no visual reordering. */
+@media (min-width: 1100px) and (max-height: 800px) {
+  .workspace-split { grid-template-columns: minmax(0, .52fr) minmax(0, 1.48fr); gap: 14px; }
+  .workspace-split .interaction { display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); gap: 12px; align-items: start; }
+  .workspace-split .interaction > .panel { margin-bottom: 0; }
+  .workspace-split .entry-actions { grid-template-columns: minmax(0,1fr); }
+  .workspace-split .gate .choices { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .workspace-split .gate .choices button { margin: 0; }
+  .workspace-split .voice-panel { padding: 14px; }
+  .workspace-split .home-safety { padding: 14px; }
+  .workspace-split .privacy-callout { padding: .35rem .45rem; }
+  .workspace-split .entry-actions .mic { min-height: 64px; }
+}
+
+@media (min-width: 1100px) and (max-height: 800px) {
+  .workspace-split .gate .choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .workspace-split .gate .choices button:nth-child(2) { grid-column: span 1; }
+  .workspace-split .gate .choices button:last-child { grid-column: 1 / -1; }
+}
