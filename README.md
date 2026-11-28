@@ -37,3 +37,5 @@ The production build uses Node 24.22.1 and nginx 1.30.8 Alpine. Docker and CI ch
 No backend, account, database, analytics, runtime LLM, external fonts or scripts. Ruko will provide cautious guidance, not verify callers, stop transactions or guarantee recovery. Browser speech recognition, when implemented, may send audio to a browser-vendor service; microphone support requires a secure origin (localhost or HTTPS). No claim of offline voice or guaranteed masking.
 
 Do not enter actual banking secrets. For suspected financial fraud, contact 1930 and your bank through its official channel immediately.
+
+Browser smoke uses a locally installed Chrome/Chromium, a fresh temporary profile, localhost only and a bounded DevTools connection. Set CHROME_BIN if the executable is installed elsewhere. The ephemeral GitHub-hosted test runner uses --no-sandbox solely for synthetic local browser tests; local executions retain the browser sandbox. This does not affect nginx or browser security settings in the deployed app.

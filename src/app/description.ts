@@ -16,7 +16,7 @@ export function editDraft(raw: string, previous: SanitizedDescription): Sanitize
   if(last&&last.kind!=='identifier'&&value.startsWith(previous.text)&&
       /^[\s-]*$/u.test(previous.text.slice(last.span.end))){
     const appended=value.slice(previous.text.length);
-    if(appended&&(/^[\s\d०-९٠-٩۰-۹-]/u.test(appended))){
+    if(appended&&(/^\s/u.test(appended)||/\s$/u.test(previous.text))){
       const segment=sanitizeSegment(appended,{pending:last.kind,streaming:true});
       if(segment.description.masks.length>0)return appendSanitized(previous,segment.description);
     }

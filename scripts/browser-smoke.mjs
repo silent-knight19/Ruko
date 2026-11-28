@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,9 +9,18 @@ const chrome = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/chro
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p=>p&&existsSync(p));
 assert.ok(chrome,'Install Chrome/Chromium or set CHROME_BIN');
 const profile=mkdtempSync(join(tmpdir(),'ruko-browser-'));
-const browser=spawn(chrome,['--headless=new','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check',
+const version=spawnSync(chrome,['--version'],{encoding:'utf8'});
+assert.equal(version.status,0,'Chrome version command failed');
+console.log(version.stdout.trim());
+// GitHub's ephemeral public CI runner may restrict Chromium user namespaces.
+// This exception is limited to a synthetic, localhost-only browser test.
+const ciFlags=process.env.GITHUB_ACTIONS==='true'?['--no-sandbox']:[];
+let startupError='',exitCode=null;
+const browser=spawn(chrome,[...ciFlags,'--headless=new','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check',
   '--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],
-  {stdio:'ignore'});
+  {stdio:['ignore','ignore','pipe']});
+browser.stderr.on('data',chunk=>{startupError=(startupError+chunk.toString()).slice(-3000);});
+browser.on('exit',code=>{exitCode=code;});
 let socket;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const pending=new Map();
@@ -76,7 +85,10 @@ async function assertLayout(width){
 }
 try{
   const portFile=join(profile,'DevToolsActivePort');
-  await waitFor(()=>existsSync(portFile),'Chrome failed to start (check executable/sandbox)');
+  await waitFor(()=>{
+    if(exitCode!==null)throw Error('Chrome exited '+exitCode+': '+startupError);
+    return existsSync(portFile);
+  },'Chrome failed to start (check executable/sandbox)');
   const port=Number(readFileSync(portFile,'utf8').split('\n')[0]);
   assert.ok(port>0);
   const meta=await (await fetch('http://127.0.0.1:'+port+'/json/version')).json();
