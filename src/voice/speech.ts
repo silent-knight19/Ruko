@@ -119,7 +119,7 @@ export class SpeechCapture {
   private pendingBefore(index: number): MaskKind | null {
     let assembled = this.committed;
     for (let i = 0; i < index; i++) {
-      const segment = this.finals.get(i);
+      const segment = this.finals.get(i) ?? this.interim.get(i);
       if (segment) assembled = appendSanitized(assembled, segment);
     }
     return sanitizeSegment(assembled.text, { previous: assembled }).pending;
@@ -192,6 +192,9 @@ export class SpeechCapture {
       this.current = instance;
       this.startedAt = this.scheduler.now();
       instance.start();
+      // A vendor may fire 'end' synchronously during start(). Do not arm
+      // timers for an instance that has already settled.
+      if (epoch !== this.generation || this.current !== instance) return null;
       this.timer = this.scheduler.timeout(() => {
         if (epoch !== this.generation || this.current !== instance) return;
         this.reason = 'limit';
@@ -208,10 +211,13 @@ export class SpeechCapture {
   stop() {
     if (!this.current || this.stopping) return;
     this.stopping = true;
-    try { this.current.stop(); }
-    catch { this.complete(this.generation); return; }
-    // Bound a missing 'end'; preserve only committed finals, not pending interim.
+    const instance = this.current;
     const epoch = this.generation;
+    try { instance.stop(); }
+    catch { this.complete(epoch); return; }
+    // stop() can synchronously call onend: never install a stale fallback.
+    if (epoch !== this.generation || this.current !== instance) return;
+    // Bound a missing 'end'; preserve only committed finals, not pending interim.
     this.clearTimers();
     this.timer = this.scheduler.timeout(() => this.complete(epoch), 1600);
   }
