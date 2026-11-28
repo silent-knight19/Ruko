@@ -46,6 +46,18 @@ def compile_assets():
     if len(config)>65536: raise RuntimeError('Vocabulary too large')
     vocab=json.loads(config)['model']['vocab']
     if any(vocab.get(k)!=v for k,v in {chr(36):0,',':3,'.':4,' ':16,'ʈ':132,'ɖ':80}.items()):raise RuntimeError('Unexpected Kokoro vocabulary')
+    # Kokoro-82M's original config vocabulary assigns combining tilde to 17.
+    # Preserve Hindi nasalization even if the ONNX export tokenizer omitted
+    # this symbol. Never overwrite a conflicting token assignment.
+    nasal=chr(0x303)
+    escaped=chr(92)+'u0303'
+    if nasal not in vocab:
+        if vocab.get(escaped)==17:
+            del vocab[escaped]
+        elif 17 in vocab.values():
+            raise RuntimeError('Conflicting nasalization token')
+        vocab[nasal]=17
+    if vocab[nasal]!=17:raise RuntimeError('Invalid nasalization token')
     g2p=EspeakG2P(language='hi')
     clips={}
     for clip,text in source.items():
