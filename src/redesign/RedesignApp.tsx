@@ -8,8 +8,8 @@ import type { InvestigationReport } from './report';
 import { prepareAssessmentNarrative } from '../ai/privacy';
 import { analyze } from '../domain/analyze';
 import { deriveGuidance } from '../domain/guidance';
-import { emptyEligibility,emptyHarmAnswers } from '../domain/types';
-import type { HarmKind,HarmAssertions,QuestionAnswer,SanitizedDescription } from '../domain/types';
+import { emptyEligibility,emptyHarmAnswers,emptyHarmHints } from '../domain/types';
+import type { AnalysisResult,HarmKind,HarmAssertions,QuestionAnswer,SanitizedDescription } from '../domain/types';
 import { emptyDraft,editDraft } from '../app/description';
 import { ANSWER,HEADLINE,HARM_QUESTION,EXPOSURE_QUESTION,VERDICT,ACTION_COPY,SCENARIOS } from '../content/hindi';
 import { VERDICT_CLIP,PLAYBOOK_CLIP } from '../content/contracts';
@@ -52,8 +52,10 @@ export function RedesignApp(){
   const pending=useRef<AbortController|null>(null);
   const researchRequest=useRef<AbortController|null>(null);
   const ownSpeech=useRef(false);
+  const audioGeneration=useRef(0);
 
   const stopPlayback=useCallback(()=>{
+    ++audioGeneration.current;
     playback.current?.stop();
     if(ownSpeech.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();
     ownSpeech.current=false;setAudioStatus('idle');setAudioNotice('');
@@ -96,11 +98,21 @@ export function RedesignApp(){
   },[stopOperations]);
 
   const local=useMemo(()=>analyze(draft),[draft]);
-  const guidance=useMemo(()=>deriveGuidance({analysis:local,description:draft,answers,corrections:{},priorAnswers:prior,eligibility:emptyEligibility(),emergency}),[local,draft,answers,prior,emergency]);
+  const safetyAnalysis=useMemo<AnalysisResult|null>(()=>{
+    if(!report?.harm.length)return local;
+    const hints={...(local?.harmHints??emptyHarmHints())};
+    // AI harm evidence is provisional; offer help, never assert verified harm.
+    for(const hint of report.harm){
+      const existing=hints[hint.kind];
+      hints[hint.kind]={positive:existing.positive||hint.status==='reported',negative:existing.negative,uncertain:existing.uncertain||hint.status==='uncertain'};
+    }
+    return {...(local??{risk:'UNCLEAR',playbooks:[],evidence:[],clarification:null,suspectedCommunication:false,suspectedFinancialFraud:false}),harmHints:hints};
+  },[local,report]);
+  const guidance=useMemo(()=>deriveGuidance({analysis:safetyAnalysis,description:draft,answers,corrections:{},priorAnswers:prior,eligibility:emptyEligibility(),emergency}),[safetyAnalysis,draft,answers,prior,emergency]);
   const urgent=guidance.harm.modules.length>0;
   const explicitStrong=local?.risk==='VERY_LIKELY_SCAM'&&local.evidence.some(e=>['bank-secret-demand','pin-to-receive','remote-arrest'].includes(e.indicator));
   const risk=explicitStrong?'VERY_LIKELY_SCAM':report?.verdict??local?.risk??'UNCLEAR';
-  const actions=[...new Set([...guidance.actions,...(report?.prevention??[])])];
+  const actions=guidance.actions;
 
   function reset(){
     stopOperations();gate.current=false;setInactive(false);setStage('home');setDraft(emptyDraft());setAnswers(emptyHarmAnswers());
@@ -123,7 +135,7 @@ export function RedesignApp(){
     setReport(null);setResearch(null);setResearchStatus('');setNotice('');setStage('capture');setCanContinue(false);
     if(!continuation){setDraft(emptyDraft());setSeconds(60);}
     const track=await meter.current?.start();
-    if(token!==epoch.current||!gate.current||document.visibilityState!=='visible'){return;}
+    if(token!==epoch.current||!gate.current||document.visibilityState!=='visible'||!capture.current){return;}
     setMeterAvailable(Boolean(track));
     let failure=capture.current.start(continuation,track??undefined);
     if(failure&&track&&!continuation){meter.current?.stop();setMeterAvailable(false);failure=capture.current.start(false);}
@@ -167,8 +179,8 @@ export function RedesignApp(){
   }
   function speak(){
     if(!gate.current||listening||document.visibilityState!=='visible')return;
-    stopPlayback();const token=epoch.current;
-    const permitted=()=>token===epoch.current&&gate.current&&document.visibilityState==='visible'&&!capture.current?.active;
+    stopPlayback();const token=epoch.current, audioToken=audioGeneration.current;
+    const permitted=()=>audioToken===audioGeneration.current&&token===epoch.current&&gate.current&&document.visibilityState==='visible'&&!capture.current?.active;
     const synth='speechSynthesis' in window?window.speechSynthesis:null;
     const voice=synth?.getVoices().find(v=>v.localService&&/^hi(?:-|$)/i.test(v.lang));
     if(!urgent&&report&&voice&&synth&&typeof SpeechSynthesisUtterance!=='undefined'){
@@ -176,7 +188,7 @@ export function RedesignApp(){
       const utterance=new SpeechSynthesisUtterance(summary);utterance.voice=voice;utterance.lang=voice.lang;utterance.rate=0.9;
       utterance.onend=()=>{if(permitted()){ownSpeech.current=false;setAudioStatus('idle');}};
       utterance.onerror=()=>{if(permitted()){ownSpeech.current=false;setAudioStatus('failed');}};
-      ownSpeech.current=true;setAudioStatus('playing');synth.speak(utterance);return;
+      ownSpeech.current=true;setAudioStatus('playing');try{synth.speak(utterance);}catch{ownSpeech.current=false;setAudioStatus('failed');}return;
     }
     if(!kokoroAssetsReady){setAudioNotice('इस उपकरण पर हिंदी आवाज़ उपलब्ध नहीं है। पूरी सलाह नीचे लिखी है।');return;}
     if(report&&!urgent)setAudioNotice('व्यक्तिगत आवाज़ उपलब्ध नहीं है। सामान्य सुरक्षा सारांश सुनाया जाएगा।');
@@ -237,7 +249,7 @@ export function RedesignApp(){
         {!inactive&&<p className="r-small">सारांश सुनने के लिए ऊपर कॉल बंद होने की पुष्टि करें।</p>}
         <button className="r-secondary" onClick={edit}>अपनी बात सुधारें</button>
       </section>}
-      <section className="r-card"><h2>नुकसान या जानकारी देने की जाँच</h2>{guidance.harm.questions.map(kind=><fieldset key={kind}><legend>{kind==='credential'&&guidance.offerExposureQuestion?EXPOSURE_QUESTION:HARM_QUESTION[kind]}</legend><div className="r-answers">{(['yes','no','unknown'] as const).map(v=><button className="r-secondary" aria-pressed={answers[kind]===v} key={v} onClick={()=>answer(kind,v)}>{ANSWER[v]}</button>)}</div>{guidance.harm.contradictions.includes(kind)&&<p className="r-small">दो अलग बातें मिलीं। जरूरी मदद जारी है। पहले विवरण सुधारें; फिर सही उत्तर चुनें।</p>}</fieldset>)}</section>
+      <section className="r-card"><h2>नुकसान या जानकारी देने की जाँच</h2>{report?.harm.length? <p>AI को संभावित नुकसान या जानकारी देने के संकेत मिले हैं। नीचे खुद पुष्टि करें; मदद लेने में देर न करें।</p>:null}{guidance.harm.questions.map(kind=><fieldset key={kind}><legend>{kind==='credential'&&guidance.offerExposureQuestion?EXPOSURE_QUESTION:HARM_QUESTION[kind]}</legend><div className="r-answers">{(['yes','no','unknown'] as const).map(v=><button className="r-secondary" aria-pressed={answers[kind]===v} key={v} onClick={()=>answer(kind,v)}>{ANSWER[v]}</button>)}</div>{guidance.harm.contradictions.includes(kind)&&<p className="r-small">दो अलग बातें मिलीं। जरूरी मदद जारी है। पहले विवरण सुधारें; फिर सही उत्तर चुनें।</p>}</fieldset>)}</section>
       {report?.clarification&&<section className="r-card"><h2>एक बात और स्पष्ट करें</h2><p>{report.clarification}</p><button className="r-secondary" onClick={edit}>अपनी बात में जवाब जोड़ें</button></section>}
       {draft.text.trim()&&<ReportView report={report} risk={risk} description={draft.text} analysis={local} actions={actions} mode={report?'ai':'local'}/>}
       {report&&report.topic!=='other'&&<section className="r-card"><h2>अतिरिक्त आधिकारिक स्रोत</h2><button className="r-secondary" onClick={()=>void publicResearch()} disabled={Boolean(researchRequest.current)}>सार्वजनिक जानकारी देखें</button><p role="status">{researchStatus}</p>{research?.articles.map(a=><p key={a.id}><a href={a.url} target="_blank" rel="noreferrer noopener">{a.title} — {a.published}</a></p>)}</section>}

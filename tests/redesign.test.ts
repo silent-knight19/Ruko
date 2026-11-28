@@ -6,7 +6,7 @@ import { createInvestigationService } from '../server/investigation-service';
 import { prepareAssessmentNarrative } from '../src/ai/privacy';
 import { sanitize } from '../src/domain/sanitize';
 const narrative='Caller said send money now';
-const valid={verdict:'POSSIBLY_SCAM',topic:'other',summary:'पैसे माँगे गए।',explanation:'अज्ञात व्यक्ति ने भुगतान माँगा।',evidence:[{quote:'send money now',meaning:'जल्दी भुगतान की माँग।'}],alternatives:['वैध भुगतान भी संभव है।'],uncertainties:['पहचान की पुष्टि नहीं हुई।'],forecast:'दबाव बढ़ सकता है।',prevention:['no-payment'],clarification:''};
+const valid={verdict:'POSSIBLY_SCAM',topic:'other',summary:'पैसे माँगे गए।',explanation:'अज्ञात व्यक्ति ने भुगतान माँगा।',evidence:[{quote:'send money now',meaning:'जल्दी भुगतान की माँग।'}],alternatives:['वैध भुगतान भी संभव है।'],uncertainties:['पहचान की पुष्टि नहीं हुई।'],forecast:'दबाव बढ़ सकता है।',prevention:['no-payment'],clarification:'',harm:[]};
 describe('new investigation contract',()=>{
   it('grounds evidence and rejects fabricated contact numbers or extra fields',()=>{
     expect(validateReport(valid,narrative)).not.toBeNull();
@@ -14,6 +14,8 @@ describe('new investigation contract',()=>{
     expect(validateReport({...valid,forecast:'Call 1234567890'},narrative)).toBeNull();
     expect(validateReport({...valid,verdict:'SAFE'},narrative)).toBeNull();
     expect(validateReport({...valid,extra:true},narrative)).toBeNull();
+    expect(validateReport({...valid,harm:[{kind:'loss',status:'reported',quote:'not present'}]},narrative)).toBeNull();
+    expect(validateReport({...valid,prevention:['avoid-link','verify-family']},narrative)).not.toBeNull();
   });
   it('uses separate sourced historical facts and a real documented digital arrest outcome',()=>{
     const records=historicalFacts('digital-arrest');
