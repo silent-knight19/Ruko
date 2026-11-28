@@ -24,8 +24,8 @@ export function suspiciousLinkRequest(t:string):boolean{
   if(!/\b(?:link|links|url)\b/iu.test(t)||EDU.test(t)||VERIFIED.test(t))return false;
   if(/\b(?:not|never|dont|don't|didn't|did not|no)\b.{0,45}\b(?:ask|asked|click|open|follow|visit|request)\b/iu.test(t)||
      /\b(?:link|links|url)\b.{0,24}\b(?:not|dont|don't|never)\b.{0,18}\b(?:open|click|asked|ask)\b/iu.test(t))return false;
-  if(/^\s*(?:i|we|user)\s+(?:asked|requested|opened|clicked|chose)\b/iu.test(t))return false;
-  const actor=/\b(?:caller|stranger|scammer|fraudster|unknown (?:person|number|sender)|officer|they)\b/iu.test(t);
+  if(/^\s*(?:i|we|user)\s+(?:asked|requested|opened|clicked|chose|told|said|instructed)\b/iu.test(t))return false;
+  const actor=/\b(?:caller|stranger|scammer|fraudster|unknown (?:person|number|sender)|officer)\b/iu.test(t);
   const directed=/\b(?:asked|told|said|instructed|requested|demanded|ask|tells)\b/iu.test(t)&&/\b(?:click|open|follow|visit|tap)\b/iu.test(t);
   return actor&&directed;
 }

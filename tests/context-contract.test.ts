@@ -38,6 +38,8 @@ describe('contextual link safety',()=>{
     'I opened the tracking link for my expected parcel',
     'I asked the official support portal for a link',
     'My teacher sent the class link',
+    'I told the caller to click the link',
+    'They asked me to open the school link',
     'The courier sent my expected delivery tracking link',
     'My daughter said do not click an unknown link',
     'अनजान लिंक मत खोलना',
@@ -99,6 +101,8 @@ describe('provider-neutral context validation',()=>{
     expect(mergeContext(neutral,extraction,clauses,gate,'yes').risk).toBe('POSSIBLY_SCAM');
     for(const answer of ['no','unknown'] as const)expect(mergeContext(neutral,extraction,clauses,gate,answer).risk).toBe('UNCLEAR');
     expect(JSON.stringify(neutral)).toBe(before);
+    expect(mergeContext(neutral,{version:'1',candidates:[candidate,{...candidate,assertion:'NEGATED'}]},clauses,gate,'yes').risk).toBe('UNCLEAR');
+    expect(mergeContext(neutral,extraction,[{id:'c1',text:clauses[0]!.text+' 123456'}],gate,'yes').risk).toBe('UNCLEAR');
     const confirmed=analyzeText(clauses[0]!.text);
     expect(mergeContext(confirmed,extraction,clauses,gate).template).toBe('LINK');
     const urgent:AnalysisResult=analyzeText('Caller asked for my bank OTP');
