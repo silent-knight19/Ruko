@@ -52,3 +52,12 @@ export function validateApprovedClauses(value:unknown):readonly ApprovedClause[]
   }
   return utf8(JSON.stringify(clauses))<=MAX_CONTEXT_BYTES?clauses:null;
 }
+
+/** Full narrative preview for the replacement assessment; preserve order and punctuation. */
+export function prepareAssessmentNarrative(description:SanitizedDescription):string|null{
+  const t=redact(sanitize(description.text,description).text.replace(/\s+/gu,' ').trim());
+  return t&&validateAssessmentNarrative(t)?t:null;
+}
+export function validateAssessmentNarrative(value:unknown):value is string{
+  return safeText(value,1800)&&utf8(value)<=6000&&useful(value)&&redact(value)===value;
+}

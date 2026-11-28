@@ -1,0 +1,44 @@
+/* Replacement design: one large reading lane and genuine measured voice animation. */
+.r-shell{max-width:760px;margin:0 auto;padding:clamp(14px,4vw,32px);color:#172b29;font-size:20px;line-height:1.55;overflow-wrap:anywhere}
+.r-shell h1{font-size:clamp(1.65rem,4vw,2.2rem);line-height:1.3;margin:.4em 0 .7em}
+.r-shell h2{font-size:1.45rem;line-height:1.4;margin:0 0 .55em}
+.r-shell h3{font-size:1.2rem;margin:0 0 .5em}.r-shell h4{font-size:1.05rem;margin:0 0 .4em}
+.r-shell p{margin:0 0 .65em}.r-shell button,.r-shell a{touch-action:manipulation}
+.r-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:16px;border-bottom:1px solid #cbd8d1;margin-bottom:16px;flex-wrap:wrap}
+.r-brand{font-weight:850;font-size:1.9rem;letter-spacing:-.03em;color:#115e59}
+.r-brand span{font-size:.62em;letter-spacing:.08em}
+.r-small{font-size:.85rem;color:#405750}.r-eyebrow{font-size:.82rem;font-weight:750;color:#115e59;letter-spacing:.03em}
+.r-shell button,.r-link{font:inherit;min-height:48px;border-radius:14px;padding:12px 16px;font-weight:700;cursor:pointer}
+.r-primary,.r-secondary,.r-emergency{display:block;width:100%;margin:12px 0;min-height:64px!important}
+.r-primary{background:#115e59;color:#fff;border:2px solid #115e59}
+.r-secondary,.r-quiet{background:#fff;color:#115e59;border:2px solid #a8c4b8}
+.r-quiet{width:auto;min-height:48px!important;font-size:.9rem!important}
+.r-emergency{border:2px solid #b91c1c;background:#fff1ef;color:#991b1b}
+.r-shell button:disabled{opacity:.55;cursor:not-allowed}
+.r-shell button:focus-visible,.r-shell a:focus-visible,.r-shell input:focus-visible,.r-shell textarea:focus-visible{outline:3px solid #195ab4;outline-offset:3px}
+.r-gate{background:#e8f1ec;padding:14px;border-radius:14px;margin:14px 0}
+.r-gate label{display:flex;align-items:center;gap:12px;min-height:48px;font-weight:650}
+.r-gate input{width:28px;height:28px;flex:0 0 auto;accent-color:#115e59}
+.r-home,.r-card,.r-report,.r-urgent{background:#fff;border:1px solid #d3e1d9;border-radius:24px;padding:clamp(16px,4vw,30px);margin:16px 0}
+.r-home{text-align:center}.r-mic{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:min(100%,260px);min-height:180px!important;margin:26px auto 18px;background:#115e59;border:0;color:white;border-radius:40px!important}
+.r-mic svg{width:64px;height:64px}.r-example{text-align:left;margin-top:16px}.r-example summary{padding:12px;min-height:48px}
+.r-wave{background:#e7f3ed;color:#115e59;border-radius:20px;padding:18px 10px;margin:14px 0}
+.r-wave svg{width:100%;display:block;max-height:100px}
+.r-shell textarea{width:100%;min-height:180px;font:inherit;line-height:1.55;padding:14px;border:2px solid #a8c4b8;border-radius:14px;resize:vertical;margin:8px 0;display:block}
+.r-preview,.r-report blockquote{margin:10px 0;padding:12px 14px;border-left:4px solid #3b8a73;background:#edf5f0;border-radius:4px 12px 12px 4px}
+.r-notice{background:#f9f0dd;border-radius:12px;padding:14px;color:#684214}
+.r-urgent{border:2px solid #b91c1c;background:#fff3f1}.r-urgent h2{color:#991b1b}
+.r-urgent .actions{padding-left:1.2rem}.r-urgent .actions li{margin-bottom:.65em}
+.r-report header{padding-bottom:14px;border-bottom:1px solid #d3e1d9}
+.r-report section{padding:18px 0;border-bottom:1px solid #d3e1d9}
+.r-report ol,.r-report ul{padding-left:1.3rem;margin:8px 0}.r-report li{margin-bottom:.65em}
+.r-fact{background:#f1f6f2;border-radius:14px;padding:15px;margin:12px 0}
+.r-fact a,.r-card a:not(.r-link){color:#115e59;text-decoration:underline;display:inline-block;min-height:44px;padding:5px 0}
+.r-shell fieldset{min-width:0;border:0;border-top:1px solid #d3e1d9;margin:15px 0;padding:12px 0 0}
+.r-shell legend{max-width:100%;font-size:1rem;padding:0 5px;font-weight:650}
+.r-answers{display:flex;gap:8px;flex-wrap:wrap}.r-answers button{flex:1 1 80px;width:auto;margin:0;min-height:56px!important}
+.r-answers button[aria-pressed=true]{background:#115e59;color:white}
+.r-link{text-align:center;min-height:64px;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.r-shell progress{width:100%;height:12px;accent-color:#115e59;margin:10px 0}
+.r-shell footer{padding:16px 0 10px}
+@media(prefers-reduced-motion:reduce){.r-shell *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
