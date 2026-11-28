@@ -107,7 +107,7 @@ export function Prevention({guidance}:{guidance:Guidance}) {
 export function Reporting({guidance,state,dispatch}:{guidance:Guidance;state:IncidentState;dispatch:Dispatch<IncidentEvent>}) {
   const reports=guidance.actions.filter(id=>REPORT_ACTIONS.has(id));
   return <>
-    {reports.length>0?<section className="panel reporting-panel" aria-label="रिपोर्ट करने की जानकारी"><ActionList ids={reports}/></section>:<GeneralReporting/>}
+    {reports.length>0?<section className="panel reporting-panel" aria-label="रिपोर्ट करने की जानकारी"><ActionList ids={reports}/></section>:<GeneralReporting expanded/>}
     <ReportingEligibilityPanel guidance={guidance} eligibility={state.eligibility} dispatch={dispatch}/>
   </>;
 }

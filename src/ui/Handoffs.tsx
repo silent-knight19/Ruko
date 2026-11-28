@@ -53,18 +53,20 @@ export function ActionList({ids}:{ids:readonly ActionId[]}){
   </li>)}</ul>;
 }
 export function FamilyPreview({trustedDevice=false,example=false,expanded=false}:{trustedDevice?:boolean;example?:boolean;expanded?:boolean}){
-  return <details className="panel support-panel" open={expanded||undefined}><summary><Icon name="family"/>परिवार को बताइए</summary><p data-family-preview>{FAMILY_MESSAGE}</p>
+  const content=<><p className="family-message" data-family-preview>{FAMILY_MESSAGE}</p>
     {example&&<p>यह काल्पनिक उदाहरण है। इसे असली मामला समझकर न भेजें।</p>}
     {trustedDevice&&<p>अगर फोन पर किसी और का नियंत्रण है, भरोसेमंद दूसरे फोन से मदद लें।</p>}
     <p>WhatsApp में आप खुद भरोसेमंद व्यक्ति चुनें और चाहें तो संदेश भेजें। Ruko अपने आप कोई संदेश नहीं भेजता।</p>
-    <OfficialLink destination="family"/><CopyButton id="family"/>
-  </details>;
+    <OfficialLink destination="family"/><CopyButton id="family"/></>;
+  return expanded?<section className="panel support-panel" aria-labelledby="family-title"><h2 id="family-title"><Icon name="family"/> परिवार को बताइए</h2><p>भेजने से पहले संदेश पढ़ें।</p>{content}</section>:
+    <details className="panel support-panel"><summary><Icon name="family"/>परिवार को बताइए</summary>{content}</details>;
 }
-export function GeneralReporting(){
-  return <details className="panel support-panel"><summary><Icon name="info"/>रिपोर्ट करने की सामान्य जानकारी</summary>
-    <p>यह सामान्य जानकारी है, किसी खास कॉल को धोखा बताने का फैसला नहीं। आर्थिक धोखाधड़ी का शक हो तो 1930 और अपने बैंक से तुरंत संपर्क करें।</p>
-    <PhoneHandoff/><PortalHandoff/>
-  </details>;
+export function GeneralReporting({expanded=false}:{expanded?:boolean}={}){
+  const content=<><p>यह सामान्य जानकारी है, किसी खास कॉल को धोखा बताने का फैसला नहीं। आर्थिक धोखाधड़ी का शक हो तो 1930 और अपने बैंक से तुरंत संपर्क करें।</p>
+    <div className="report-destinations"><div className="report-destination"><h3>आर्थिक धोखाधड़ी की मदद</h3><PhoneHandoff/></div>
+      <div className="report-destination"><h3>सरकारी साइबर अपराध पोर्टल</h3><PortalHandoff/></div></div></>;
+  return expanded?<section className="panel support-panel" aria-labelledby="general-report-title"><h2 id="general-report-title">रिपोर्ट करने की सामान्य जानकारी</h2>{content}</section>:
+    <details className="panel support-panel"><summary><Icon name="info"/>रिपोर्ट करने की सामान्य जानकारी</summary>{content}</details>;
 }
 const ELIGIBILITY_FIELDS=[
   {field:'recency',question:'क्या संदिग्ध कॉल या संदेश पिछले 30 दिनों में आया था? (30वां दिन भी शामिल)',yes:'within30',no:'older30'},

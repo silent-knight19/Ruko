@@ -203,3 +203,19 @@ details[open] > summary { margin-bottom: .6rem; }
   .main-nav button { flex-direction: row; min-height: 50px; }
   .result-nav { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Case pages lead with their primary task; secondary utilities follow the content. */
+.assessment-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; margin-bottom: 16px; }
+.assessment-grid .panel { margin-bottom: 0; min-width: 0; }
+.family-message { white-space: pre-wrap; padding: .9rem; background: #e7f0e6; border: 1px solid #c3d2c5; border-radius: 13px; }
+.report-destinations { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.report-destination { border: 1px solid var(--line); border-radius: 12px; padding: .8rem; min-width: 0; }
+.report-destination h3 { margin: 0 0 .35rem; }
+.context-gate { margin-top: 14px; }
+.context-gate .gate { background: #f9faf5; }
+.context-gate #gate-help { margin-block: .25rem; }
+.utility-footer button[aria-current="page"] { background: var(--deep); color: #fff; }
+@media (min-width: 820px) {
+  .assessment-grid-split { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .report-destinations { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
