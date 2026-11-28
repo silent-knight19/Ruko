@@ -3,8 +3,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { audioInventory, servedAudio } from './audio-inventory.mjs';
 
-const origin = 'http://localhost:3000';
+const origin = process.env.RUKO_ORIGIN || 'http://localhost:3000';
+assert.match(origin,/^http:\/\/localhost:\d{1,5}$/,'Smoke test accepts localhost only');
+const clips=await servedAudio(origin,audioInventory(process.env.RUKO_REQUIRE_AUDIO==='1'));
+console.log(clips.length?'Verified '+clips.length+' actual served MP3 hashes':'Audio draft: no assets; actual playback NOT RUN');
 const chrome = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p=>p&&existsSync(p));
 assert.ok(chrome,'Install Chrome/Chromium or set CHROME_BIN');
@@ -132,6 +136,7 @@ try{
   assert.ok(contrast.length&&contrast.every(r=>r>=4.5),'Home button text contrast below 4.5:1');
   assert.equal(await evaluate('document.documentElement.lang'),'hi');
   await assertLayout(320);
+  assert.equal(await evaluate('document.querySelector("button[aria-describedby=audio-status]").disabled'),true,'Unknown call must disable playback');
   // T48/N07: unknown and active gate remain silent; keyboard focus goes to the gate.
   await click('बोलिए');
   await expectPage('document.activeElement.classList.contains("gate")','Mic did not focus call gate');
@@ -298,6 +303,12 @@ try{
   // P2-01: synthetic browser recognition exercises the actual built UI and
   // adapter. This is a mocked vendor stream, NOT a physical Hindi ASR test.
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    // Observe the application's native media without replacing play/pause or events.
+    window.__rukoMedia=[];
+    window.__rukoNativeAudio=window.Audio;
+    window.Audio=class extends window.__rukoNativeAudio {
+      constructor(...args){super(...args);window.__rukoMedia.push(this);}
+    };
     window.__rukoSpeechAborts=0;
     class MockSpeech {
       constructor(){this.onresult=null;this.onerror=null;this.onend=null;window.__rukoSpeech=this;}
@@ -363,6 +374,65 @@ try{
   assert.equal(await evaluate('window.__rukoSpeechAborts>='+String(abortsBefore+1)),true,'Active call did not abort recognition');
   assert.equal(await evaluate('document.querySelector(".gate button:nth-child(1)").getAttribute("aria-pressed")'),'true');
   assert.equal(await evaluate('document.querySelectorAll("audio,video").length'),0);
+
+  // Asset-bearing acceptance uses real Chrome media. The microphone stream
+  // is still mocked; direct asset probes are muted and accelerated, not
+  // evidence of pronunciation or physical sound output.
+  await reset();
+  await click('नहीं / कॉल काट दी');
+  const replay='सलाह सुनिए / फिर सुनिए';
+  const playing=id=>'window.__rukoMedia.filter(m=>!m.paused&&!m.ended).length===1&&window.__rukoMedia.some(m=>!m.paused&&!m.ended&&m.currentSrc.includes('+JSON.stringify('/assets/'+id+'-')+'))';
+  const quiet='window.__rukoMedia.every(m=>m.paused||m.ended)';
+  if(!clips.length){
+    assert.equal(await evaluate('document.querySelector("button[aria-describedby=audio-status]").disabled'),true,'Missing assets must disable playback');
+    assert.equal(await evaluate(quiet),true);
+    console.log('No-asset draft fallback PASS; G05 media tests NOT RUN.');
+  }else{
+    // Each probe uses a separate native element, sequentially disposed before
+    // starting UI playback. Check actual playback to ended, not just decode.
+    for(const clip of clips){
+      const expression=`(async()=>{const m=new window.__rukoNativeAudio();m.muted=true;m.playbackRate=4;
+        try{m.src=${JSON.stringify(clip.path)};m.load();
+          await new Promise((resolve,reject)=>{m.addEventListener('ended',resolve,{once:true});
+            m.addEventListener('error',()=>reject(Error('MP3 media error')),{once:true});
+            m.play().catch(reject);});
+          return m.ended&&Number.isFinite(m.duration)&&m.duration>0;
+        }finally{m.pause();m.removeAttribute('src');m.load();}})()`;
+      const result=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});
+      assert.ok(!result.exceptionDetails&&result.result.value===true,'Native playback failed: '+clip.id);
+    }
+    console.log('All '+clips.length+' served MP3s reached native ended state (muted/accelerated).');
+    await click(replay);
+    await expectPage(playing('stop_first'),'Explicit home replay did not play');
+    await click('सलाह बंद करें');
+    await expectPage(quiet,'Stop did not stop all native audio');
+    await click(replay);
+    await expectPage(playing('stop_first'),'Replay did not restart');
+    await click('बोलिए');
+    await expectPage('document.querySelector("main").dataset.screen==="listening"&&'+quiet,'Microphone did not stop playback first');
+    await evaluate('window.__rukoEmit("CBI बोलकर वीडियो कॉल पर रहने और दूसरे खाते में पैसे भेजने को कहा",true)');
+    await expectPage('Boolean(document.querySelector("[data-verdict]"))','Speech result missing');
+    // Autoplay can be blocked by the browser; in that case require the
+    // visible failure and an actual successful explicit replay.
+    await expectPage(playing('verdict_vls')+'||document.querySelector("#audio-status").textContent.includes("आवाज़ नहीं चल सकी")','No post-capture audio attempt/fallback');
+    if(!await evaluate(playing('verdict_vls'))){
+      await click(replay);
+      await expectPage(playing('verdict_vls'),'Explicit replay after blocked autoplay failed');
+    }
+    await click('पैसे भेज दिए या खाते से कटे?');
+    await expectPage('Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))&&'+quiet,'Emergency failed to cancel obsolete verdict');
+    await click(replay);
+    await expectPage(playing('route_loss'),'Urgent replay did not start loss clip');
+    await click('हाँ');
+    await expectPage(quiet+'&&document.querySelector("button[aria-describedby=audio-status]").disabled','Active call did not silence and disable audio');
+    await click('नहीं / कॉल काट दी');
+    assert.equal(await evaluate(quiet),true,'Gate change auto-resumed audio');
+    await click(replay);
+    await expectPage(playing('route_loss'),'Urgent replay after gate change unavailable');
+    await reset();
+    await expectPage(quiet,'Reset left native audio playing');
+    console.log('Asset-bearing native UI playback: replay/stop, mic exclusion, post-capture attempt/fallback, urgent priority, gate and reset PASS.');
+  }
   assert.deepEqual(external,[],'Unexpected external request');
   assert.deepEqual(errors,[],'Browser runtime/console errors');
   console.log('Browser smoke passed: typed/scenario parity, gate, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');

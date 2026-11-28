@@ -1,6 +1,6 @@
 # Hindi audio recording manifest — Phase 0 §8.2
 
-Status: **NOT RECORDED / NOT REVIEWED**. No placeholder files. The 15 expected local MP3 files below must contain the exact approved line, in a fluent speaker's own natural voice. Record without personal information, background music or someone else's conversation. Speak abbreviations clearly (OTP, PIN, UPI, 1930). Review every final clip for complete words, intelligibility, matching filename and text, no clipping or private details. Use mono MP3 at 32–48 kbps, 24 kHz or equivalent browser-compatible MP3. Target total <1 MB; do not truncate a line to meet size.
+Status: **15 Sarvam Bulbul v3 Suhani candidate files generated and participant listening review PASS; public redistribution permission PENDING; no MP3s committed.** EDR-AI-01 permits fixed synthetic audio as an alternative to consented recordings, never runtime TTS or placeholders. The 15 expected local MP3 files below must contain the exact approved line. Record without personal information, background music or someone else's conversation. Speak abbreviations clearly (OTP, PIN, UPI, 1930). Review every final clip for complete words, intelligibility, matching filename and text, no clipping or private details. Use mono MP3 at 32–48 kbps, 24 kHz or equivalent browser-compatible MP3. Target total <1 MB; do not truncate a line to meet size.
 
 | Filename | Exact Hindi line |
 |---|---|
@@ -22,12 +22,12 @@ Status: **NOT RECORDED / NOT REVIEWED**. No placeholder files. The 15 expected l
 
 ## Participant recording workflow
 
-1. Use Voice Memos or QuickTime on Mac, quiet room, record each of the 15 lines individually. Name each source file after the clip ID; retain originals privately. Record in your own voice or with a consenting fluent speaker. Do not use browser TTS, generated audio, stock voices or actual scam recordings.
+1. Use Voice Memos or QuickTime on Mac, quiet room, record each of the 15 lines individually. Name each source file after the clip ID; retain originals privately. Record in your own voice or with a consenting fluent speaker. Do not use browser TTS, unlicensed generated audio, stock voices or actual scam recordings.
 2. Export each as M4A or WAV in a private directory outside the repository. With ffmpeg installed, convert each to MP3, e.g. `ffmpeg -i ~/Desktop/ruko-recordings/stop_first.m4a -ac 1 -ar 24000 -c:a libmp3lame -b:a 48k assets/audio/stop_first.mp3`. Repeat for all 15 IDs. Verify each encoded clip by listening. Do not commit original recordings or unrelated files.
 3. Fill the consent/provenance record below (public repository; do not add private contact information). Confirm the speaker permits recording and public redistribution in this hackathon project, and confirm review of all clips. Send the 15 encoded files plus permission confirmation, or commit them on the P2-02 branch after coordination. Do not merge the PR yourself.
 4. Run `ls -lh assets/audio/*.mp3`, `du -ch assets/audio/*.mp3` and, if available, ffprobe for each clip; physical browser playback and exact source comparison are still required. The app disables all playback until all expected filenames are included in its build. Filename presence alone is not proof of intelligibility or permission.
 
-## Provenance and review (pending)
+## Consented human recording fallback (if rights cannot be cleared)
 
 - Speaker/author attribution: NOT PROVIDED (public attribution alias acceptable).
 - Consent to record and redistribute publicly: NOT PROVIDED.
@@ -36,3 +36,12 @@ Status: **NOT RECORDED / NOT REVIEWED**. No placeholder files. The 15 expected l
 - Actual encoded inventory, duration and byte size: NOT RUN.
 
 Never substitute generated placeholders, fabricate consent, or declare G05 passed before actual recordings and playback evidence exist.
+
+## Synthetic candidate provenance — participant evidence, not a release license
+
+- Sarvam Bulbul v3, Suhani, hi-IN, pace 0.95, temperature 0.4; generated 28 Nov 2026; MP3 mono 24 kHz 48 kbps.
+- Uploaded ZIP: 15/15 exact source-copy records and candidate hashes verified, total 568,323 bytes and 94.128 seconds. Participant confirms 15/15 human listening review, including technical terms and 1930. No audio or request IDs published by this commit.
+- Provider terms: [commercial licensing](https://docs.sarvam.ai/api/getting-started/commercial-licensing), [ToS §10.2](https://www.sarvam.ai/terms-of-service), [EULA](https://www.sarvam.ai/eula). Eligible-credit embedded product use is documented; raw standalone public GitHub MP3 redistribution is not explicitly cleared. Confirm eligible credits and written product-specific permission for the repo before publication, or use consented human recordings. Do not encode/obfuscate the files to evade this restriction.
+- Local-only candidate validation: extract the 15 MP3s (not the generation report) into assets/audio, rebuild, then run `RUKO_ORIGIN=http://localhost:3001 RUKO_REQUIRE_AUDIO=1 npm run test:e2e` using Node 24. This requires all exact filenames, verifies HTTP asset SHA-256 against checkout, exercises each real MP3 to native ended state and checks native playback controls with mocked recognition. Listening, actual microphone and visibility/device checks remain manual. No private audio bytes or API key in CI.
+- Do not git add or push candidates without clearance. No-assets CI is explicitly a draft fallback test; it is not G05.
+
