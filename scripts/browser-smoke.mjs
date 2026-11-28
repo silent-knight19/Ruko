@@ -846,6 +846,23 @@ try{
     assert.equal(await evaluate(quiet),true);
     console.log('No-model text fallback PASS; actual Kokoro synthesis and listening NOT RUN.');
   }
+  // Replacement experience is a distinct route until physical/live proof passes.
+  await send('Page.navigate',{url:origin+'/?redesign=1'});
+  await expectPage('Boolean(document.querySelector("[data-redesign-app]"))','Redesign home not rendered');
+  await assertLayout(320);
+  await click('लिखकर बताइए');
+  await evaluate('document.querySelector("#redesign-description").focus()');
+  await send('Input.insertText',{text:'CBI बोलकर वीडियो कॉल पर रहने और दूसरे खाते में पैसे भेजने को कहा'});
+  await click('जाँच करें');
+  await expectPage('Boolean(document.querySelector("[data-redesign-report]"))','Detailed credential-free report missing');
+  assert.equal(await evaluate('document.querySelector("[data-redesign-report]").textContent.includes("2.65 लाख")'),true,'Documented case outcome missing');
+  assert.equal(await evaluate('document.querySelector("[data-redesign-report]").textContent.includes("आगे क्या हो सकता है")'),true,'Conditional forecast missing');
+  assert.equal(await evaluate('document.querySelector("button[disabled]")?.textContent==="सारांश सुनें"'),true,'Audio unlocked without inactive call confirmation');
+  await click('पैसे चले गए हैं? तुरंत मदद लें');
+  await expectPage('Boolean(document.querySelector("[data-redesign-urgent] a[href=\'tel:1930\']"))','Emergency bypass missing');
+  await click('नई जाँच');
+  await expectPage('document.querySelector("[data-redesign-app]").dataset.stage==="home"&&!document.querySelector("[data-redesign-report]")','Redesign reset failed');
+  console.log('Redesign typed full report, historical evidence, gated audio, emergency bypass and reset passed; real microphone and provider inference NOT RUN.');
   assert.deepEqual(external,[],'Unexpected external request');
   assert.deepEqual(errors,[],'Browser runtime/console errors');
   console.log('Browser smoke passed: AI consent/grounding/stale reset (mock provider), focused navigation, draft/answer retention, emergency availability across views, typed/scenario parity, direct post-call entry, microphone errors, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
