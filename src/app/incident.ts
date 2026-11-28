@@ -5,7 +5,7 @@ import {
   emptyEligibility, emptyHarmAnswers,
 } from '../domain/types';
 import type {
-  AnalysisResult, CallStatus, ClarificationFact, DecisiveAnswer, HarmAnswers, HarmCorrections,
+  AnalysisResult, CallStatus, ClarificationFact, HarmAnswers, HarmAssertions, HarmCorrections,
   HarmKind, QuestionAnswer, ReportingEligibility, SanitizedDescription,
 } from '../domain/types';
 import type { ClipId } from '../content/contracts';
@@ -32,6 +32,7 @@ export interface IncidentState {
   readonly description: IncidentDescription | null;
   readonly answers: HarmAnswers;
   readonly corrections: HarmCorrections;
+  readonly priorAnswers: HarmAssertions;
   readonly eligibility: ReportingEligibility;
   readonly emergency: boolean;
 }
@@ -51,7 +52,7 @@ export type IncidentEvent =
   | { readonly type: 'confirm-description'; readonly token: RevisionToken }
   | { readonly type: 'clarify-risk'; readonly token: RevisionToken; readonly fact: ClarificationFact; readonly analysis: AnalysisResult }
   | { readonly type: 'answer-harm'; readonly kind: HarmKind; readonly answer: QuestionAnswer }
-  | { readonly type: 'correct-harm'; readonly kind: HarmKind; readonly answer: DecisiveAnswer }
+  | { readonly type: 'correct-harm'; readonly kind: HarmKind; readonly answer: QuestionAnswer }
   | { readonly type: 'eligibility'; readonly eligibility: ReportingEligibility }
   | { readonly type: 'emergency' }
   | { readonly type: 'dismiss-emergency' }
@@ -63,7 +64,7 @@ export type IncidentEvent =
 export function initialIncident(): IncidentState {
   return { sessionId: 1, revision: 0, recognitionGeneration: 0, playbackGeneration: 0,
     screen: 'home', callStatus: 'unknown', visible: true, recognition: 'idle', audioIntent: { kind: 'none' },
-    description: null, answers: emptyHarmAnswers(), corrections: {}, eligibility: emptyEligibility(), emergency: false };
+    description: null, answers: emptyHarmAnswers(), corrections: {}, priorAnswers: {}, eligibility: emptyEligibility(), emergency: false };
 }
 export function revisionToken(state: IncidentState): RevisionToken {
   return { sessionId: state.sessionId, revision: state.revision };
@@ -88,10 +89,18 @@ export function isCurrentPlayback(state: IncidentState, token: OperationToken): 
 export function incidentGuidance(state: IncidentState) {
   return deriveGuidance({ analysis: state.description?.analysis ?? null,
     description: state.description?.sanitized ?? null, answers: state.answers, corrections: state.corrections,
+    priorAnswers: state.priorAnswers,
     eligibility: state.eligibility, emergency: state.emergency });
 }
 export function incidentAudioPlan(state: IncidentState): readonly ClipId[] {
-  return selectAudioPlan(incidentGuidance(state), { callStatus: state.callStatus,
+  const guidance = incidentGuidance(state);
+  // During input/retry, keep prior harm help available but never replay a stale
+  // ordinary verdict. Home replay is the fixed stop-first instruction only.
+  const resultVisible = state.screen === 'review-result' || state.screen === 'clarification' || state.screen === 'action';
+  const plan = guidance.harm.modules.length === 0 && (!resultVisible || state.description === null)
+    ? { ...guidance, playlist: ['stop_first'] as const, replayableClips: ['stop_first'] as const }
+    : guidance;
+  return selectAudioPlan(plan, { callStatus: state.callStatus,
     visible: state.visible, recognition: state.recognition, intent: state.audioIntent });
 }
 
@@ -147,9 +156,16 @@ export function incidentReducer(state: IncidentState, event: IncidentEvent): Inc
       const next = acceptDescription(state, result.sanitized, result.analysis, 'voice');
       return { ...next, audioIntent: { kind: 'playlist', origin: 'post-capture' } };
     }
-    case 'describe':
-      return sameRevision(state, event.token)
-        ? acceptDescription(state, event.sanitized, event.analysis, event.source) : state;
+    case 'describe': {
+      if (!sameRevision(state, event.token)) return state;
+      // Selecting a labelled scenario is a deliberate new example incident,
+      // not an edit of the previous real incident or example.
+      if (event.source === 'scenario' && event.sanitized.text.trim().length > 0) {
+        const fresh = incidentReducer(state, { type: 'reset' });
+        return acceptDescription(fresh, event.sanitized, event.analysis, event.source);
+      }
+      return acceptDescription(state, event.sanitized, event.analysis, event.source);
+    }
     case 'confirm-description':
       if (!sameRevision(state, event.token) || state.description === null || state.description.confirmed) return state;
       return { ...state, description: { ...state.description, confirmed: true } };
@@ -159,16 +175,25 @@ export function incidentReducer(state: IncidentState, event: IncidentEvent): Inc
       return resultScreen({ ...invalidate(state), description: { ...state.description,
         analysis: event.analysis, clarification: event.fact } });
     case 'answer-harm': {
-      if (state.answers[event.kind] === event.answer) return state;
-      // An ordinary answer cannot silently erase an explicit narrative correction.
-      // Conflicting answers are surfaced by deriveHarm until a correction is made.
-      return resultScreen({ ...invalidate(state), answers: { ...state.answers, [event.kind]: event.answer } });
+      const previous = state.answers[event.kind];
+      if (previous === event.answer) return state;
+      const prior = state.priorAnswers[event.kind];
+      // Repeated ordinary answer changes cannot silently erase earlier affirmative
+      // reports or contradictions. Only an explicit correction clears this field.
+      const priorAnswers = { ...state.priorAnswers, [event.kind]: {
+        positive: previous === 'yes' || prior?.positive === true,
+        negative: previous === 'no' || prior?.negative === true,
+      } };
+      return resultScreen({ ...invalidate(state), priorAnswers, answers: { ...state.answers, [event.kind]: event.answer } });
     }
-    case 'correct-harm':
+    case 'correct-harm': {
       // Explicit correction of the selected harm assertion only, not risk evidence
       // or other harm fields. A fresh description discards this narrative override.
-      return resultScreen({ ...invalidate(state), answers: { ...state.answers, [event.kind]: event.answer },
+      const priorAnswers = { ...state.priorAnswers };
+      delete priorAnswers[event.kind];
+      return resultScreen({ ...invalidate(state), priorAnswers, answers: { ...state.answers, [event.kind]: event.answer },
         corrections: { ...state.corrections, [event.kind]: event.answer } });
+    }
     case 'eligibility':
       if (state.eligibility.recency === event.eligibility.recency &&
           state.eligibility.channel === event.eligibility.channel && state.eligibility.sender === event.eligibility.sender) return state;

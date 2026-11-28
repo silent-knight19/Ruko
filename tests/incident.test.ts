@@ -35,7 +35,15 @@ describe('incident reducer lifecycle', () => {
       expect(next.screen).toBe('action');
       expect(next.description?.confirmed).toBe(false);
       expect(incidentAudioPlan(next)).toEqual([]);
-      expect(incidentAudioPlan(reduce(next, { type: 'replay' }))).toEqual(['route_loss']);
+      if (source === 'scenario') {
+        expect(next.sessionId).not.toBe(s.sessionId);
+        expect(next.callStatus).toBe('unknown');
+        expect(incidentAudioPlan(reduce(next, { type: 'replay' }))).toEqual([]);
+        const unlocked = reduce(next, { type: 'set-call-status', status: 'inactive' });
+        expect(incidentAudioPlan(reduce(unlocked, { type: 'replay' }))).toEqual(['route_loss']);
+      } else {
+        expect(incidentAudioPlan(reduce(next, { type: 'replay' }))).toEqual(['route_loss']);
+      }
     }
   });
   it('voice completion uses one revision and harm-first authorized plan', () => {
@@ -133,6 +141,42 @@ describe('incident reducer lifecycle', () => {
     const edited = describeIncident(confirmed);
     expect(edited.description?.confirmed).toBe(false);
     expect(edited.eligibility.recency).toBe('unknown');
+  });
+  it('T21 switching scenarios resets prior incident answers, gate, eligibility and tokens', () => {
+    const original = describeIncident(inactive(), lossAnalysis);
+    const answered = reduce(original, { type: 'answer-harm', kind: 'credential', answer: 'yes' });
+    const eligible = reduce(answered, { type: 'eligibility', eligibility: { recency: 'within30', channel: 'eligible', sender: 'available' } });
+    const next = reduce(eligible, { type: 'describe', token: revisionToken(eligible), source: 'scenario', sanitized, analysis: safeAnalysis });
+    expect(next.sessionId).not.toBe(eligible.sessionId);
+    expect(next.callStatus).toBe('unknown');
+    expect(next.answers.credential).toBe('unanswered');
+    expect(next.eligibility.recency).toBe('unknown');
+    expect(incidentGuidance(next).harm.modules).toEqual([]);
+    expect(next.description?.analysis).toBe(safeAnalysis);
+  });
+  it('repeated contradictory ordinary answers keep urgent modules until explicit correction', () => {
+    const yes = reduce(inactive(), { type: 'answer-harm', kind: 'loss', answer: 'yes' });
+    const no = reduce(yes, { type: 'answer-harm', kind: 'loss', answer: 'no' });
+    expect(incidentGuidance(no).harm.modules).toEqual(['LOSS', 'UNKNOWN']);
+    const again = reduce(no, { type: 'answer-harm', kind: 'loss', answer: 'yes' });
+    expect(incidentGuidance(again).harm.modules).toEqual(['LOSS', 'UNKNOWN']);
+    const unknown = reduce(again, { type: 'correct-harm', kind: 'loss', answer: 'unknown' });
+    expect(incidentGuidance(unknown).harm.modules).toEqual(['UNKNOWN']);
+    const corrected = reduce(unknown, { type: 'correct-harm', kind: 'loss', answer: 'no' });
+    expect(incidentGuidance(corrected).harm.modules).toEqual([]);
+  });
+  it('home explicit replay is stop-first; input and empty retry cannot replay a stale normal verdict', () => {
+    const home = reduce(inactive(), { type: 'replay' });
+    expect(incidentAudioPlan(home)).toEqual(['stop_first']);
+    const result = describeIncident(home);
+    const input = reduce(result, { type: 'navigate', screen: 'input' });
+    expect(incidentAudioPlan(reduce(input, { type: 'replay' }))).toEqual(['stop_first']);
+    expect(incidentAudioPlan(reduce(input, { type: 'replay', clip: 'verdict_u' }))).toEqual([]);
+    const empty = reduce(result, { type: 'describe', token: revisionToken(result), source: 'typed',
+      sanitized: { text: ' ', masks: [] }, analysis: lossAnalysis });
+    expect(empty.screen).toBe('input');
+    expect(incidentAudioPlan(empty)).toEqual([]);
+    expect(incidentAudioPlan(reduce(empty, { type: 'replay' }))).toEqual(['stop_first']);
   });
   it('external handoff and screen changes invalidate playback and capture', () => {
     const s = reduce(describeIncident(inactive()), { type: 'replay' });

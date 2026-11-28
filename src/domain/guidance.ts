@@ -2,7 +2,7 @@ import { BASELINE_ACTIONS, PLAYBOOK_CLIP, VERDICT_CLIP } from '../content/contra
 import type { ActionId, ClipId } from '../content/contracts';
 import { HARM_KINDS, PLAYBOOK_PRIORITY, emptyHarmHints } from './types';
 import type {
-  AnalysisResult, HarmAnswers, HarmCorrections, HarmHint, HarmHints, HarmKind,
+  AnalysisResult, HarmAnswers, HarmAssertions, HarmCorrections, HarmHint, HarmHints, HarmKind,
   Playbook, ReportingEligibility, SanitizedDescription,
 } from './types';
 
@@ -22,6 +22,7 @@ export interface GuidanceInput {
   readonly description: SanitizedDescription | null;
   readonly answers: HarmAnswers;
   readonly corrections: HarmCorrections;
+  readonly priorAnswers: HarmAssertions;
   readonly eligibility: ReportingEligibility;
   readonly emergency: boolean;
 }
@@ -39,7 +40,7 @@ export interface Guidance {
 function effectiveHint(hints: HarmHints, corrections: HarmCorrections, kind: HarmKind): HarmHint {
   const correction = corrections[kind];
   return correction === undefined ? hints[kind] : {
-    positive: correction === 'yes', negative: correction === 'no', uncertain: false,
+    positive: correction === 'yes', negative: correction === 'no', uncertain: correction === 'unknown',
   };
 }
 
@@ -57,8 +58,9 @@ export function deriveHarm(input: GuidanceInput): HarmRoute {
   for (const kind of HARM_KINDS) {
     const hint = effectiveHint(hints, input.corrections, kind);
     const answer = input.answers[kind];
-    const yes = hint.positive || answer === 'yes';
-    const no = hint.negative || answer === 'no';
+    const prior = input.priorAnswers[kind];
+    const yes = hint.positive || answer === 'yes' || prior?.positive === true;
+    const no = hint.negative || answer === 'no' || prior?.negative === true;
     if (yes) positive.add(kind);
     const conflict = yes && no;
     if (conflict) contradictions.push(kind);
@@ -95,7 +97,9 @@ export function deriveGuidance(input: GuidanceInput): Guidance {
   const playbooks = orderPlaybooks(input.analysis?.playbooks ?? []);
   const primaryPlaybook = playbooks[0] ?? null;
   const secondaryPlaybooks = playbooks.slice(1);
-  const financial = input.analysis?.suspectedFinancialFraud === true || playbooks.includes('DIGITAL_ARREST');
+  // A pretext/clarification playbook alone does not establish attempted fraud.
+  const digitalArrest = playbooks.includes('DIGITAL_ARREST') && input.analysis?.suspectedCommunication === true;
+  const financial = input.analysis?.suspectedFinancialFraud === true || digitalArrest;
   const actions = new Set<ActionId>();
 
   // Insertion order is reading priority, never a prerequisite to other urgent actions.
@@ -143,7 +147,7 @@ export function deriveGuidance(input: GuidanceInput): Guidance {
   // harmful routes. The explicit eligibility fields do not affect classification.
   let reporting: Guidance['reporting'] = 'not-applicable';
   if (harm.modules.length === 0 && input.analysis?.suspectedCommunication === true &&
-      !playbooks.includes('DIGITAL_ARREST')) {
+      !digitalArrest) {
     const { recency, channel, sender } = input.eligibility;
     if (recency === 'older30' || channel === 'other' || sender === 'unavailable') {
       reporting = 'ineligible';
@@ -155,7 +159,7 @@ export function deriveGuidance(input: GuidanceInput): Guidance {
     } else {
       reporting = 'conditional';
       actions.add('chakshu-conditional');
-      if (financial) actions.add('ncrp');
+      actions.add('ncrp');
     }
   }
 

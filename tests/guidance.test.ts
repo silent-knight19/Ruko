@@ -13,7 +13,7 @@ const analysis = (overrides: Partial<AnalysisResult> = {}): AnalysisResult => ({
 });
 const input = (overrides: Partial<GuidanceInput> = {}): GuidanceInput => ({
   analysis: analysis(), description: { text: 'fictional description', masks: [] }, answers: emptyHarmAnswers(),
-  corrections: {}, eligibility: emptyEligibility(), emergency: false, ...overrides,
+  corrections: {}, priorAnswers: {}, eligibility: emptyEligibility(), emergency: false, ...overrides,
 });
 const combinations = HARM_ANSWERS.flatMap(loss => HARM_ANSWERS.flatMap(credential =>
   HARM_ANSWERS.flatMap(device => HARM_ANSWERS.map(forwarding => ({ loss, credential, device, forwarding })))));
@@ -111,7 +111,7 @@ describe('reporting eligibility and playbook ordering', () => {
       eligibility: { recency, channel: 'eligible', sender: 'available' } }));
     expect(g.actions.includes('chakshu')).toBe(recency === 'within30');
     if (recency === 'older30') expect(g.actions).toContain('ncrp');
-    if (recency === 'unknown') expect(g.actions).toContain('chakshu-conditional');
+    if (recency === 'unknown') expect(g.actions).toEqual(expect.arrayContaining(['chakshu-conditional', 'ncrp']));
   });
   it.each(['unknown', 'other'] as const)('channel %s does not qualify', channel => {
     expect(deriveGuidance(input({ analysis: suspected, answers: noHarm,
@@ -140,6 +140,12 @@ describe('reporting eligibility and playbook ordering', () => {
       eligibility: { recency: 'within30', channel: 'eligible', sender: 'available' } }));
     expect(g.actions).not.toContain('chakshu');
     expect(g.actions).not.toContain('ncrp');
+  });
+  it('T11: mere police/video pretext does not trigger unconditional financial reporting', () => {
+    const g = deriveGuidance(input({ analysis: analysis({ playbooks: ['DIGITAL_ARREST'], clarification: 'video-stay' }) }));
+    expect(g.actions).not.toContain('call-1930');
+    expect(g.actions).not.toContain('ncrp');
+    expect(g.harm.modules).toEqual([]);
   });
   it('loss overrides otherwise eligible communication', () => {
     const g = deriveGuidance(input({ analysis: suspected, answers: { ...noHarm, loss: 'yes' },

@@ -21,7 +21,9 @@ export interface HarmHint {
   readonly uncertain: boolean;
 }
 export type HarmHints = Readonly<Record<HarmKind, HarmHint>>;
-export type HarmCorrections = Readonly<Partial<Record<HarmKind, DecisiveAnswer>>>;
+export type HarmCorrections = Readonly<Partial<Record<HarmKind, QuestionAnswer>>>;
+/** Prior decisive answers retained until an explicit correction of that field. */
+export type HarmAssertions = Readonly<Partial<Record<HarmKind, { readonly positive: boolean; readonly negative: boolean }>>>;
 
 export function emptyHarmAnswers(): HarmAnswers {
   return { loss: 'unanswered', credential: 'unanswered', device: 'unanswered', forwarding: 'unanswered' };
