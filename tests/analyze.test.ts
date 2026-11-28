@@ -367,6 +367,12 @@ describe('additional audit boundary pairs',()=>{
   it('protective no-need wording stays scoped to its proposition',()=>{
     expect(requireAnalysis('The bank said you need not share OTP').result.risk).toBe('UNCLEAR');
     expect(requireAnalysis('No need to send money').result.risk).toBe('UNCLEAR');
+    expect(requireAnalysis('बैंक ने कहा OTP की जरूरत नहीं है, कोई पैसे मत भेजो').result.risk).toBe('UNCLEAR');
+    expect(requireAnalysis('CVV not requested').result.risk).toBe('UNCLEAR');
     expect(requireAnalysis('OTP not needed, but CVV requested').result.risk).toBe('VERY_LIKELY_SCAM');
   });
+});
+
+it('zero-width numeric separator normalization leaves no secret digits',()=>{
+  expect(sanitize('Bank OTP 1\u200b2\u200c3\u200d4').text).not.toMatch(/\d/);
 });

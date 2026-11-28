@@ -59,3 +59,5 @@ CI 46128856553 typecheck failed on new regression test using unimported reducer 
 CI 46128937856: typecheck passed, lint rejected joiners inside character classes; browser mixed-code assertion failed. Normalize zero-width separators outside character classes, prioritize entire mixed tokens before numeric fragments, add full typed replacement regression; retain browser assertion. Exact browser root cause requires rerun.
 
 CI 46129812798: typecheck and lint passed; 449/450 tests passed. Missing passive credential-demand syntax ('CVV requested') after a protective clause; add requested/demanded to post-object request verbs and corresponding negation guard. Full retest required.
+
+CI 46129869439 (head cc97873): both jobs passed; 450/450 tests, audit 0 reported vulnerabilities, Docker and real Chrome suite including mixed-code/retry checks passed. Final review adds exact external F03 mixed protective sentence, passive negative and zero-width separator tests, plus keyboard harm-answer focus recovery and subsequent Tab navigation (M02). These are additional development regressions, not holdout data. Current revision must pass full CI before merge.

@@ -167,6 +167,18 @@ try{
   await clickSelector('[data-harm=loss] [data-answer-mode=correction][data-answer=no]');
   await expectPage('!document.querySelector("[data-urgent]")','Correction did not remove contradicted loss route');
   await reset();
+  // Audit M02: real keyboard activation on a same-screen revision must not
+  // strand focus on the body after the question panel remounts.
+  await describe('An unauthorized debit occurred');
+  await evaluate('document.querySelector("[data-harm=loss] [data-answer=no]").focus()');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
+  await expectPage('document.querySelector("[data-harm=loss]").dataset.conflict==="yes"','Keyboard harm answer did not commit');
+  await expectPage('document.activeElement!==document.body&&document.activeElement.isConnected','Keyboard focus lost after harm revision');
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+  assert.equal(await evaluate('document.activeElement.tagName==="BUTTON"&&document.activeElement.closest("[data-question-panel]")!==null'),true,'Keyboard triage continuation failed');
+  await reset();
   // Audit H05: a same-incident retry preserves unresolved contradictory harm.
   await describe('An unauthorized debit occurred');
   await answer('loss',2);
