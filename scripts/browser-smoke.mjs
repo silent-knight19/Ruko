@@ -231,9 +231,28 @@ try{
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   assert.equal(await evaluate('document.activeElement.classList.contains("emergency")'),true);
   assert.equal(await evaluate('getComputedStyle(document.activeElement).outlineStyle'),'solid');
-  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await expectPage('Boolean(document.querySelector("[data-urgent]"))','Keyboard emergency failed');
+  await evaluate('window.__rukoTestKeys=[]; for(const type of ["keydown","keyup","click"])document.addEventListener(type,e=>{if(e.target.closest?.(".emergency"))window.__rukoTestKeys.push({type:e.type,key:e.key??null,trusted:e.isTrusted});},true); true');
+  async function activateEmergency(key,code,virtualKey,text){
+    const keyEvent={key,code,windowsVirtualKeyCode:virtualKey,nativeVirtualKeyCode:virtualKey};
+    // Native browser button activation needs the printable character in the
+    // CDP keyDown event (Enter uses carriage return).
+    await send('Input.dispatchKeyEvent',{...keyEvent,type:'keyDown',text,unmodifiedText:text});
+    await send('Input.dispatchKeyEvent',{...keyEvent,type:'keyUp'});
+    try{
+      await expectPage('Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))','Keyboard emergency failed: '+code);
+    }catch(error){
+      console.log('Keyboard diagnostic (synthetic state only): '+JSON.stringify(await evaluate('({events:window.__rukoTestKeys,focus:document.activeElement.className,screen:document.querySelector("main").dataset.screen})')));
+      throw error;
+    }
+    assert.equal(await evaluate('window.__rukoTestKeys.some(e=>e.type==="click"&&e.trusted)'),true,'Missing trusted native button activation');
+  }
+  await activateEmergency('Enter','Enter',13,'\r');
+  await reset();
+  await evaluate('document.querySelector("#ruko-title").focus();window.__rukoTestKeys=[];true');
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+  assert.equal(await evaluate('document.activeElement.classList.contains("emergency")'),true);
+  await activateEmergency(' ','Space',32,' ');
   assert.deepEqual(await evaluate('[localStorage.length,sessionStorage.length]'),[0,0]);
   assert.equal(await evaluate('indexedDB.databases().then(d=>d.length)'),0);
   assert.equal(await evaluate('location.href'),origin+'/');
