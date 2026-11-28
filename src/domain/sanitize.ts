@@ -76,9 +76,9 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
     const digits=match[0].replace(/\D/g,'').length;
     const pending=options.pending && text.slice(0,start).trim().length===0 ? options.pending : null;
     const kind=pending??secretKind(left,right);
-    if(kind && (digits>=1 && (options.streaming||pending||digits>=3))) {add(start,end,kind);continue;}
+    if(kind && digits>=1) {add(start,end,kind);continue;}
     const currency=AMOUNT.test(left.slice(-8)+' '+right.slice(0,14));
-    if(digits>=12&&digits<=19 || (!currency&&digits>=4&&ID_CONTEXT.test(left)) || (!currency&&digits>=4&&match[0]!=='1930'))
+    if(digits>=12&&digits<=19 || (!currency&&digits>=4&&ID_CONTEXT.test(left)) || (!currency&&digits>=4&&!(match[0]==='1930'&&/(?:helpline|officer|ऑफिसर|call|पर\s*(?:कॉल|फोन))/iu.test(left+' '+right))))
       add(start,end,'identifier');
   }
   for(const match of text.matchAll(NUMBER_WORDS)){

@@ -10,7 +10,7 @@ const VIDEO=/\b(?:video call|video|screen share|screen sharing)\b/iu;
 const FORWARD=/\b(?:call forward|forwarding|forward code)\b/iu;
 const DEVICE=/\b(?:app|apk|anydesk|teamviewer|screen share|screen sharing|remote control)\b/iu;
 const PAYMENT=/\b(?:money|payment|transfer|deposit|upi|collect request|rupees|thousand|pay|paid|send|sent)\b/iu;
-const THREAT=/\b(?:threat|threatened|warrant|custody|will close|arrest warrant|under police threat|accident)\b|वरना|घर आएगी/iu;
+const THREAT=/\b(?:threat|threatened|warrant|custody|will close|arrest warrant|under police threat)\b|वरना|घर आएगी/iu;
 const DEMAND=/\b(?:asked|ask|asks|asking|said|says|demand|demands|demanded|told|instructed|insisted|made| करवाया)\b|को कहा|को  said/iu;
 const NEG=/\b(?:not|never|dont|don't|didn't|did not|no|na|refused)\b/iu;
 const EDU=/\b(?:educational|education|awareness|training|news|example of|scammers often|fraudsters)\b|ठग|समाचार|जागरूकता/iu;
@@ -80,18 +80,24 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
   const has=(i:Indicator)=>evidence.some(e=>e.indicator===i);
   const verified=VERIFIED.test(joined);
   let secret=false,pinReceive=false,pay=false,threat=false,secrecy=false,video=false,arrest=false,apk=false,forward=false,device=false,linked=false;
-  let authority=false,requestAuthority=false,pretextVideo=false,educational=false;
+  let authority=false,requestAuthority=false,pretextVideo=false,educational=false,callerContext=false,deviceContext=false;
   for(const {text:t,span} of pieces){
-    const h=harmFor(t,verified);
+    const educationalClause=EDU.test(t);
+    const verifiedClause=VERIFIED.test(t) || (verified && /\bofficial support app\b/iu.test(t));
+    const h=educationalClause?{}:harmFor(t,verifiedClause);
+    if(!educationalClause&&deviceContext&&/\b(?:already installed|installed)\b/iu.test(t)&&
+        !/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))h.device=hint(true);
     for(const kind of Object.keys(h) as HarmKind[]){const v=h[kind];if(v){harms[kind]=combine(harms[kind],v);if(v.positive||v.uncertain)add('harm',span);}}
     if(BANK.test(t))playbooks.add('BANK_KYC');
     if(DELIVERY.test(t))playbooks.add('COURIER');
-    if(EDU.test(t)){educational=true;continue;}
-    const a=AUTH.test(t);const v=VIDEO.test(t);const p=paymentDemand(t);
-    const s=secretDemand(t);const iso=isolation(t)&&!/\botp\b.{0,20}\banyone\b/iu.test(t);
+    if(educationalClause){educational=true;continue;}
+    const a=AUTH.test(t);const v=VIDEO.test(t);
+    const p=paymentDemand(t)||(!NEG.test(t)&&callerContext&&/\b(?:money send|send money|pay now|deposit)\b/iu.test(t));
+    const s=secretDemand(t);const iso=isolation(t)&&!/(?:\b(?:otp|pin|cvv|password)\b.{0,20}\banyone\b|\banyone\b.{0,15}\b(?:otp|pin|cvv|password)\b)/iu.test(t);
     const ctrl=control(t);const thr=THREAT.test(t)&&!/\b(?:no|not|never)\b.{0,16}\bthreat\b/iu.test(t);
     const ar=remoteArrest(t)&&!/\b(?:not|never)\b.{0,15}\barrest/iu.test(t);
     authority ||= a;pretextVideo ||= a&&v;
+    callerContext ||= DEMAND.test(t)||/\b(?:caller|officer)\b/iu.test(t);
     if(a)add('authority',span);
     if(s){secret=true;add('bank-secret-demand',span);}
     if(p){pay=true;playbooks.add('PAYMENT');add('payment-demand',span);}
@@ -107,11 +113,11 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     if(DEVICE.test(t)){
       playbooks.add('DEVICE');
       const request=(DEMAND.test(t)||/\b(?:install|share screen)\b/iu.test(t))&&/\b(?:install|screen share|screen sharing|remote control|share screen|made)\b/iu.test(t)&&
-        !/\b(?:not|dont|don't|never)\b.{0,18}\b(?:install|share)\b/iu.test(t)&&!verified;
-      if(request){device=true;add('suspicious-app',span);if(/(?:\bapk\b|\.apk)/iu.test(t))apk=true;if(/anydesk|teamviewer|screen share|screen sharing|remote control|share screen/iu.test(t))add('remote-control',span);
+        !/\b(?:not|dont|don't|never)\b.{0,18}\b(?:install|share)\b/iu.test(t)&&!verifiedClause;
+      if(request){device=true;deviceContext=true;add('suspicious-app',span);if(/(?:\bapk\b|\.apk)/iu.test(t))apk=true;if(/anydesk|teamviewer|screen share|screen sharing|remote control|share screen/iu.test(t))add('remote-control',span);
         if((p||/\b(?:transfer money|safe account|payment)\b/iu.test(t))&&(thr||a))linked=true;}
     }
-    if(/\b(?:link|url)\b/iu.test(t)&&/\b(?:asked|click|open|sent)\b/iu.test(t)&&!NEG.test(t)&&!verified){add('suspicious-link',span);}
+    if(/\b(?:link|url)\b/iu.test(t)&&/\b(?:asked|click|open|sent)\b/iu.test(t)&&!NEG.test(t)&&!verifiedClause){add('suspicious-link',span);}
   }
   if(clarification?.answer==='yes'&&pieces[0]){
     const span=pieces[0].span;

@@ -8,12 +8,12 @@ const substitutions: readonly [RegExp,string][] = [
   [/डिजिटल अरेस्ट/gu,'digital arrest'],[/वीडियो कॉल/gu,'video call'],[/स्क्रीन शेयर/gu,'screen share'],
   [/कॉल फॉरवर्ड/gu,'call forward'],[/फॉरवर्डिंग/gu,'forwarding'],[/पार्सल/gu,'parcel'],
   [/कुरियर|कूरियर/gu,'courier'],[/एपीके/gu,'apk'],[/ऐप/gu,'app'],[/पुलिस/gu,'police'],
-  [/बैंक/gu,'bank'],[/कार्ड/gu,'card'],[/ब्रांच|शाखा/gu,'branch'],[/अरेस्ट वारंट/gu,'arrest warrant'],
+  [/कॉल/gu,'call'],[/बैंक/gu,'bank'],[/कार्ड/gu,'card'],[/ब्रांच|शाखा/gu,'branch'],[/अरेस्ट वारंट/gu,'arrest warrant'],
   [/गिरफ्तार|गिरफ़्तार|गिरफ्तारी|गिरफ़्तारी/gu,'arrest'],[/अफसर|ऑफिसर/gu,'officer'],
   [/रिफंड/gu,'refund'],[/अनजान/gu,'unknown'],[/फर्जी|फ़र्जी/gu,'fake'],
   [/खाते|खाता/gu,'account'],[/डेबिट/gu,'debit'],[/इंस्टॉल|इन्स्टॉल/gu,'install'],
   [/पैसे|पैसा|रुपये|रुपए/gu,'money'],[/भेजने|भेजना|भेजो|भेजिए/gu,'send'],
-  [/भेज दिए|भेज दिया|भेजे थे/gu,'sent'],[/मांगा|माँगा|मांगे|माँगे|मांग रहा था|मांगते हैं/gu,'asked'],
+  [/भेज दिए|भेज दिया|भेजे थे|भेजे/gu,'sent'],[/मांगा|माँगा|मांगे|माँगे|मांग रहा था|मांगते हैं/gu,'asked'],
   [/बताओ|बता दो|बताने|बताना|बताइए|बताएं|बताये/gu,'tell'],
   [/बताया था|बता दिया|बताया|बताई/gu,'told'],[/नहीं|नही/gu,'not'],[/मत/gu,'dont'],
   [/किसी को|किसीसे/gu,'anyone'],[/धमकी/gu,'threat'],[/रहने|रहो|रहिए|बने रहने/gu,'stay'],
@@ -37,7 +37,7 @@ export function normalize(text: string): string {
 }
 export function clauses(text: string): readonly Clause[] {
   // Preserve commas inside amounts and all offsets in sanitized display text.
-  const breaks=/[.!?;\n]|,(?!\d)|\b(?:but|then|phir|however)\b|लेकिन|परंतु|(?<=\s)पर(?=\s)/giu;
+  const breaks=/[.!?;\n]|,(?!\d)|\b(?:but|then|phir|however)\b|लेकिन|परंतु|(?<=मांगा\s)पर(?=\s)|(?<=बताया\s)पर(?=\s)/giu;
   const result: Clause[]=[];
   let cursor=0;
   const add=(start:number,end:number)=>{
