@@ -298,9 +298,9 @@ export function App() {
       {state.screen!=='listening'&&<h2>{state.screen==='input'?'आपका विवरण':'क्या हुआ था?'}</h2>}
       <p id="voice-status" className="voice-status">{state.screen==='listening'?'सुन रहे हैं। आप जब चाहें रोक सकते हैं।':
         'ब्राउज़र आवाज़ पहचान के लिए इंटरनेट सेवा उपयोग कर सकता है। माइक उपलब्ध न हो तो लिखें या उदाहरण चुनें।'}</p>
-      <p className="privacy-callout" id="privacy"><Icon name="lock"/>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें। आवाज़ पहचानने के लिए आपका ब्राउज़र इसे ऑनलाइन सेवा को भेज सकता है।</p>
+      <p className="privacy-callout" id="privacy"><Icon name="lock"/>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें।</p>
       {state.screen!=='listening'&&<div className="entry-actions">
-        <button type="button" className="primary mic" aria-describedby="voice-status" onClick={()=>mic()}><Icon name="mic"/>बोलिए<VoiceBars/></button>
+        <button type="button" className="primary mic" aria-describedby="voice-status privacy" onClick={()=>mic()}><Icon name="mic"/>बोलिए<VoiceBars/></button>
         {state.screen!=='input'&&<button type="button" className="secondary write-action" onClick={()=>openInput()}><Icon name="write"/>लिखकर बताइए</button>}
       </div>}
       {state.screen==='listening'&&<div className="capture-panel">
