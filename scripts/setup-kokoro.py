@@ -85,6 +85,9 @@ def compile_assets():
         (out/'provenance.json').write_text(json.dumps({'ortVersion':ORT_VERSION,'ortRegistryIntegrity':info['integrity'],'vocabularyUrl':VOCAB_URL,'vocabularySha256':hashlib.sha256(config).hexdigest(),'g2p':PINS,'modelRevision':REVISION},indent=2),encoding='utf-8')
         # Do not publish or claim listening quality merely from successful setup.
         out.rename(target)
+    marker=ROOT/'assets/kokoro-build.json'
+    if marker.is_symlink():raise RuntimeError('Refuse symlink readiness marker')
+    marker.write_text('{"version":1}\n',encoding='utf-8')
     print('Runtime assets prepared:',sum(p.stat().st_size for p in target.iterdir()),'bytes. Listening/inference acceptance still required.')
 def main():
     if sys.argv[1:]==['--compile']:
