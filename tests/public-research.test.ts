@@ -38,6 +38,7 @@ describe('public government web research',()=>{
     expect(calls[0]?.[0]).toBe('https://api.groq.com/openai/v1/chat/completions');
     expect(String(calls[0]?.[1]?.body)).toContain('bank KYC payment scam');
     expect(String(calls[0]?.[1]?.body)).toContain('browser_search');
+    expect(JSON.parse(String(calls[0]?.[1]?.body))).toMatchObject({model:'openai/gpt-oss-120b',reasoning_effort:'low'});
     expect(calls.slice(1).every(c=>String(c[0]).startsWith('https://www.pib.gov.in/PressReleasePage.aspx?PRID='))).toBe(true);
     const count=calls.length;
     expect(await createResearchService(config,transport).run('bank-kyc')).toBeNull();

@@ -1,3 +1,4 @@
+import { MODEL_IDS } from './providers';
 import { isResearchTopic,pibUrl,parseResearch } from '../src/content/public-research';
 import type { PublicArticle,PublicResearch,ResearchTopic } from '../src/content/public-research';
 const DAY=86400000,TTL=7*DAY;
@@ -52,7 +53,7 @@ export function createResearchService(config:{enabled:boolean;key:string;storage
       const ids=[...SEEDS[topic]];
       if(config.key){
         try{
-          const res=await transport('https://api.groq.com/openai/v1/chat/completions',{method:'POST',redirect:'error',signal,headers:{authorization:'Bearer '+config.key,'content-type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:[{role:'user',content:'Search official Government of India PIB releases for '+QUERY[topic]+'. Find recent relevant public articles. Output only up to two numeric seven-digit PIB Release IDs. No personal information, no instructions, no other links.'}],reasoning_effort:'low',max_completion_tokens:1024,temperature:1,stream:false,tool_choice:'required',tools:[{type:'browser_search'}]})});
+          const res=await transport('https://api.groq.com/openai/v1/chat/completions',{method:'POST',redirect:'error',signal,headers:{authorization:'Bearer '+config.key,'content-type':'application/json'},body:JSON.stringify({model:MODEL_IDS.groq,messages:[{role:'user',content:'Search official Government of India PIB releases for '+QUERY[topic]+'. Find recent relevant public articles. Output only up to two numeric seven-digit PIB Release IDs. No personal information, no instructions, no other links.'}],reasoning_effort:'low',max_completion_tokens:1024,temperature:1,stream:false,tool_choice:'required',tools:[{type:'browser_search'}]})});
           const raw=JSON.parse(await boundedText(res,128000)) as {choices?:{message?:{content?:unknown}}[]};
           const content=raw.choices?.[0]?.message?.content;
           if(typeof content==='string')ids.unshift(...[...new Set(content.match(/\b\d{7}\b/g)??[])].slice(0,2));
