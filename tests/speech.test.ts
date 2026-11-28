@@ -140,6 +140,34 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     expect(h.ends[0]?.final?.text).toContain(MASK);
     expect(h.ends[0]?.final?.text).not.toContain('849201');
   });
+  it('split interim secret context stays masked before either index becomes final',()=>{
+    const h=harness();h.capture.start();
+    h.instances[0]?.emit(0,[{text:'मेरा बैंक OTP',final:false},{text:'849201',final:false}]);
+    const interim=h.updates.at(-1)?.description.text??'';
+    expect(interim).toContain(MASK);
+    expect(interim).not.toContain('849201');
+    h.instances[0]?.emit(0,[{text:'मेरा बैंक OTP',final:true},{text:'849201',final:true}]);
+    h.instances[0]?.end();
+    expect(h.ends[0]?.final?.text).not.toContain('849201');
+  });
+  it('synchronous vendor end during stop leaves no pending fallback timer',()=>{
+    const updates:SpeechUpdate[]=[];
+    const ended:SpeechEnd[]=[];
+    class ImmediateStop extends FakeRecognition {override stop(){super.stop();this.end();}}
+    const capture=new SpeechCapture(()=>new ImmediateStop(),{update:u=>updates.push(u),end:r=>ended.push(r)},clock());
+    capture.start();
+    capture.stop();
+    expect(ended).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('synchronous vendor end during start does not register orphan timers',()=>{
+    const ended:SpeechEnd[]=[];
+    class ImmediateEnd extends FakeRecognition {override start(){super.start();this.end();}}
+    const capture=new SpeechCapture(()=>new ImmediateEnd(),{update:()=>{},end:r=>ended.push(r)},clock());
+    expect(capture.start()).toBeNull();
+    expect(ended).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it('contextual OTP split across manual continuation remains masked',()=>{
     const h=harness();h.capture.start();
     h.instances[0]?.emit(0,[{text:'बैंक का OTP',final:true}]);h.instances[0]?.end();
