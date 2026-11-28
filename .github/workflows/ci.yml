@@ -27,6 +27,13 @@ jobs:
           node --version
           npm --version
           uname -m
+      - name: Regenerate lockfile for reviewed Vitest security upgrade (temporary)
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          sha256sum package-lock.json
+          base64 -w 1024 package-lock.json | sed 's/^/RUKO_LOCK_CHUNK:/'
+          echo 'Commit regenerated lockfile and remove temporary step.'
+          exit 1
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
