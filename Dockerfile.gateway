@@ -1,0 +1,16 @@
+FROM node:24.22.1-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY vite.gateway.config.ts tsconfig.json ./
+COPY src ./src
+COPY server ./server
+COPY tests/fixtures/context-eval-v1.json ./tests/fixtures/context-eval-v1.json
+RUN ./node_modules/.bin/vite build --config vite.gateway.config.ts && test -f gateway-dist/index.mjs
+
+FROM node:24.22.1-bookworm-slim
+WORKDIR /app
+COPY --from=build /app/gateway-dist/ /app/
+USER node
+EXPOSE 8080
+CMD ["node","index.mjs"]

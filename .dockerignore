@@ -10,7 +10,11 @@ coverage
 test-results
 playwright-report
 docs
-tests
+tests/**
+!tests/fixtures/
+!tests/fixtures/context-eval-v1.json
 .DS_Store
 
 assets/kokoro
+
+gateway-dist
