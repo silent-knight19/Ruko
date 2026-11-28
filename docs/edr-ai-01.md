@@ -20,3 +20,7 @@ Date: 28 Nov 2026 IST. Participant requested runtime contextual AI, reviewed pro
 
 ## Evidence limitations
 Main f067444dc98f194f568e54f5dc5a059167d2194b verified; PR #6 merged; main CI 46132912827 passed. PR #7 prior no-assets CI 46133310202 passed 487 tests; 15 synthetic candidates verified offline and by participant listening, not published. Original authenticated submission not independently reopened. Full voice-to-spoken guidance, redistribution, configured LLM and cross-device release evidence remain pending.
+
+
+## Superseding TTS amendment
+See [EDR-TTS-01](edr-tts-01.md) for the participant-authorized v2.1 Kokoro local synthesis scope and revised serial sequence; the prior no-runtime-TTS statement and task order are superseded only as specified there. AI privacy, grounded evidence and deterministic authority remain unchanged.
