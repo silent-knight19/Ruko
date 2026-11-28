@@ -1,18 +1,57 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { initialIncident, incidentReducer, incidentGuidance, revisionToken } from '../app/incident';
+import { initialIncident, incidentReducer, incidentGuidance, isCurrentRecognition, recognitionToken, revisionToken } from '../app/incident';
 import { descriptionEvent, editDraft, emptyDraft } from '../app/description';
+import { analyze } from '../domain/analyze';
+import { SpeechCapture, browserRecognitionFactory, speechAvailability } from '../voice/speech';
+import type { SpeechEnd } from '../voice/speech';
+import type { IncidentEvent, IncidentState, OperationToken } from '../app/incident';
 import { DISCLAIMER, PRIVACY, SCENARIOS } from '../content/hindi';
 import { Baseline, FamilyPreview, Prevention, Questions, Urgent, Verdict } from './Guidance';
 import type { CallStatus } from '../domain/types';
 
 const CALL_OPTIONS: readonly [CallStatus,string][] = [['active','हाँ'],['inactive','नहीं / कॉल काट दी'],['unknown','पता नहीं']];
+const errorCopy:Record<Exclude<SpeechEnd['reason'],'ended'|'limit'>,string>={
+  unsupported:'इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। लिखकर बताइए या उदाहरण चुनें।',
+  insecure:'माइक के लिए HTTPS या localhost खोलें। लिखकर बताने की सुविधा उपलब्ध है।',
+  denied:'माइक की अनुमति नहीं मिली। ब्राउज़र की अनुमति देखें या लिखकर बताइए।',
+  network:'आवाज़ पहचान सेवा से संपर्क नहीं हुआ। फिर कोशिश करें या लिखें।',
+  'no-speech':'कोई साफ़ आवाज़ नहीं मिली। फिर बोलिए या लिखें।',
+  aborted:'आवाज़ पहचान रुक गई। लिखकर बताइए या दोबारा बोलिए।',
+  failed:'आवाज़ पहचान शुरू या पूरी नहीं हो सकी। लिखकर बताइए।',
+};
+
 export function App() {
   const [state,dispatch]=useReducer(incidentReducer,undefined,initialIncident);
   const [draft,setDraft]=useState(emptyDraft);
   const [notice,setNotice]=useState('');
   const [examples,setExamples]=useState(false);
   const [editingExample,setEditingExample]=useState(false);
+  const [voicePreview,setVoicePreview]=useState(emptyDraft);
+  const [voiceSeconds,setVoiceSeconds]=useState(30);
+  const [canContinue,setCanContinue]=useState(false);
+  const captureRef=useRef<SpeechCapture|null>(null);
+  const captureToken=useRef<OperationToken|null>(null);
+  const stateRef=useRef<IncidentState>(state);
+  useLayoutEffect(()=>{stateRef.current=state;},[state]);
+  // Synchronously invalidate browser ownership before React applies the
+  // corresponding reducer event; prevents late recognition callbacks racing a
+  // reset, visibility transition, emergency or navigation in the same task.
+  function send(event:IncidentEvent) {
+    const current=stateRef.current;
+    const next=incidentReducer(current,event);
+    // An ignored/no-op event must not cancel a live browser operation or
+    // clear continuation ownership while the reducer still considers it valid.
+    if(next===current)return;
+    if(['reset','navigate','emergency','set-call-status','visibility','external-handoff','describe'].includes(event.type)){
+      captureRef.current?.cancel();
+      captureToken.current=null;
+      setVoicePreview(emptyDraft());
+      setCanContinue(false);
+    }
+    stateRef.current=next;
+    dispatch(event);
+  }
   const brandTitle=useRef<HTMLHeadingElement>(null);
   const gate=useRef<HTMLFieldSetElement>(null);
   const screenTitle=useRef<HTMLHeadingElement>(null);
@@ -26,24 +65,104 @@ export function App() {
     else if(state.sessionId>1)brandTitle.current?.focus();
   },[state.screen,state.sessionId]);
   useEffect(()=>{
-    const onVisibility=()=>dispatch({type:'visibility',visible:document.visibilityState==='visible'});
+    const factory=browserRecognitionFactory(window);
+    // The adapter owns a single browser recognition instance at a time.
+    // No getUserMedia, recording, uploads or third-party API is added.
+    if(factory)captureRef.current=new SpeechCapture(factory,{
+      update: update=>{
+        const token=captureToken.current;
+        if(token && isCurrentRecognition(stateRef.current,token)){
+          setVoicePreview(update.description);
+          setVoiceSeconds(update.secondsLeft);
+        }
+      },
+      end: result=>{
+        const token=captureToken.current;
+        captureToken.current=null;
+        if(!token || !isCurrentRecognition(stateRef.current,token))return;
+        setVoiceSeconds(result.secondsLeft);
+        setCanContinue(result.canContinue);
+        // The failed-voice fallback is immediately visible; never require
+        // another permission prompt before revealing typed/scenario help.
+        if(!result.final)setExamples(true);
+        if(result.final){
+          const analysis=analyze(result.final);
+          if(analysis){
+            send({type:'recognition-ended',token,result:{sanitized:result.final,analysis}});
+          }else send({type:'recognition-ended',token});
+        }else{
+          send({type:'recognition-ended',token});
+          if(result.provisional){
+            setDraft(result.provisional);
+            setNotice('आखिरी शब्द पक्के नहीं मिले। छिपाया हुआ विवरण सुधारकर आकलन देखें।');
+          }
+        }
+        if(result.reason==='limit')setNotice('30 सेकंड की सीमा पूरी हुई। विवरण जाँचिए या नया प्रयास करें।');
+        else if(result.reason!=='ended' && !result.provisional)setNotice(errorCopy[result.reason]);
+        else if(!result.final && !result.provisional)setNotice('कोई पक्का विवरण नहीं मिला। दोबारा बोलिए या लिखिए।');
+      },
+    });
+    const onVisibility=()=>send({type:'visibility',visible:document.visibilityState==='visible'});
+    const onPageHide=()=>send({type:'visibility',visible:false});
     document.addEventListener('visibilitychange',onVisibility);
-    return ()=>document.removeEventListener('visibilitychange',onVisibility);
+    window.addEventListener('pagehide',onPageHide);
+    return ()=>{
+      document.removeEventListener('visibilitychange',onVisibility);
+      window.removeEventListener('pagehide',onPageHide);
+      captureToken.current=null;
+      captureRef.current?.dispose();captureRef.current=null;
+    };
   },[]);
   function reset(){
-    dispatch({type:'reset'});setDraft(emptyDraft());setNotice('');setExamples(false);setEditingExample(false);
+    send({type:'reset'});setDraft(emptyDraft());setNotice('');setExamples(false);setEditingExample(false);
   }
-  function mic(){
-    if(state.callStatus!=='inactive'){
+  function mic(continuation=false){
+    const current=stateRef.current;
+    if(current.callStatus!=='inactive'||!current.visible){
       setNotice('पहले बताइए कि संदिग्ध कॉल अभी चालू है या नहीं। आवाज़ बंद है।');
       gate.current?.focus();return;
     }
-    setNotice('अभी आवाज़ से बताने की सुविधा उपलब्ध नहीं है। लिखकर बताइए या उदाहरण चुनें।');
+    const failure=speechAvailability(window.isSecureContext, browserRecognitionFactory(window));
+    if(failure){setNotice(errorCopy[failure]);setExamples(true);return;}
+    if(current.recognition!=='idle')return;
+    const adapter=captureRef.current;
+    if(!adapter){setNotice(errorCopy.unsupported);return;}
+    // A deliberate new attempt resets the cumulative capture budget. Only
+    // explicit continuation retains finalized segments from the last instance.
+    const next=incidentReducer(current,{type:'start-recognition'});
+    if(next===current)return;
+    captureToken.current=recognitionToken(next);
+    stateRef.current=next;
+    dispatch({type:'start-recognition'});
+    setVoicePreview(emptyDraft());
+    setVoiceSeconds(Math.ceil((continuation?adapter.remainingMs:30_000)/1000));
+    setCanContinue(false);setNotice('');
+    const error=adapter.start(continuation);
+    if(error){
+      captureToken.current=null;
+      send({type:'cancel-recognition'});
+      setNotice(errorCopy[error]);
+      setExamples(true);
+    }
+  }
+  function stopMic(){
+    const token=captureToken.current;
+    if(!token||!isCurrentRecognition(stateRef.current,token))return;
+    captureRef.current?.stop();
+    send({type:'stop-recognition',token});
+  }
+  function cancelMic(){
+    captureRef.current?.cancel();
+    captureToken.current=null;
+    setVoicePreview(emptyDraft());
+    setCanContinue(false);
+    send({type:'cancel-recognition'});
+    setNotice('आवाज़ पहचान रद्द की गई। लिखकर बताइए या दोबारा बोलिए।');
   }
   function openInput(edit=false){
     setNotice('');setExamples(false);
     if(!edit&&isExample){
-      reset();dispatch({type:'navigate',screen:'input'});return;
+      reset();send({type:'navigate',screen:'input'});return;
     }
     setEditingExample(edit&&isExample);
     setDraft(edit&&state.description?state.description.sanitized:emptyDraft());
@@ -53,22 +172,28 @@ export function App() {
     event.preventDefault();
     const next=descriptionEvent(state,draft,editingExample?'scenario':'typed');
     if(!next){setNotice('कुछ लिखिए या उदाहरण चुनें। खाली विवरण का आकलन नहीं किया गया।');return;}
-    dispatch(next);setDraft(emptyDraft());setNotice('');setEditingExample(false);
+    send(next);setDraft(emptyDraft());setNotice('');setEditingExample(false);
   }
   function chooseExample(text:string){
     const next=descriptionEvent(state,editDraft(text,emptyDraft()),'scenario');
-    if(next){dispatch(next);setDraft(emptyDraft());setExamples(false);setNotice('');setEditingExample(false);}
+    if(next){send(next);setDraft(emptyDraft());setExamples(false);setNotice('');setEditingExample(false);}
   }
-  return <main className="shell" aria-labelledby="ruko-title" data-app="ruko" data-screen={state.screen}>
+  return <main className="shell" aria-labelledby="ruko-title" data-app="ruko" data-screen={state.screen}
+    onClickCapture={event=>{
+      // Existing official links remain user-initiated. Before an external
+      // handoff, abort recognition and invalidate any future audio queue.
+      if(event.target instanceof Element && event.target.closest('a[href]'))
+        send({type:'external-handoff'});
+    }}>
     <header className="brand"><p className="eyebrow">सावधानी पहले</p><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">(Ruko)</span></h1>
       <p>कॉल या मैसेज में क्या कहा गया, बताइए।</p></header>
     <button type="button" className="emergency primary" onClick={()=>{
       if(isExample)reset();
-      dispatch({type:'emergency'});setNotice('');setDraft(emptyDraft());setExamples(false);setEditingExample(false);
+      send({type:'emergency'});setNotice('');setDraft(emptyDraft());setExamples(false);setEditingExample(false);
     }}>
       पैसे भेज दिए या खाते से कटे?
     </button>
-    {isResult&&<h2 className="screen-title" tabIndex={-1} ref={screenTitle}>{guidance.harm.modules.length?'अभी जरूरी मदद':'आपका आकलन'}</h2>}
+    {(isResult||state.screen==='listening')&&<h2 className="screen-title" tabIndex={-1} ref={screenTitle}>{state.screen==='listening'?'आप बोल रहे हैं':guidance.harm.modules.length?'अभी जरूरी मदद':'आपका आकलन'}</h2>}
     <Urgent guidance={guidance} example={isExample}/>
     {isResult&&isExample&&<p className="panel" data-example>यह एक काल्पनिक उदाहरण है, आपका असली मामला नहीं।</p>}
     {isResult&&state.description&&<Verdict state={state}/>}
@@ -76,16 +201,25 @@ export function App() {
     <fieldset className="panel gate" ref={gate} tabIndex={-1} aria-describedby="gate-help">
       <legend>क्या संदिग्ध कॉल अभी चालू है?</legend>
       <div className="choices">{CALL_OPTIONS.map(([status,label])=><button type="button" key={status} aria-pressed={state.callStatus===status}
-        onClick={()=>{dispatch({type:'set-call-status',status});setNotice('');}}>{label}</button>)}</div>
+        onClick={()=>{send({type:'set-call-status',status});setNotice('');}}>{label}</button>)}</div>
       <p id="gate-help">अगर कॉल चालू है, पहले काटिए। अगर सिर्फ मैसेज आया है, ‘नहीं / कॉल काट दी’ चुनें।</p>
       {state.callStatus!=='inactive'&&<p className="warning">आवाज़ बंद है। लिखकर मदद ले सकते हैं।</p>}
     </fieldset>
     <p role="status" className="status" aria-live="polite">{notice}</p>
     {!isResult&&<section className="panel" aria-label="विवरण देने के तरीके">
-      <button type="button" className="primary mic" aria-describedby="voice-status" onClick={mic}>बोलिए</button>
-      <p id="voice-status">आवाज़ की सुविधा अभी उपलब्ध नहीं है।</p>
-      <p>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें।</p>
-      {state.screen!=='input'&&<button type="button" className="primary secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
+      {state.screen!=='listening'&&<button type="button" className="primary mic" aria-describedby="voice-status" onClick={()=>mic()}>बोलिए</button>}
+      <p id="voice-status">{state.screen==='listening'?'सुन रहे हैं। आप जब चाहें रोक सकते हैं।':
+        'ब्राउज़र आवाज़ पहचान के लिए इंटरनेट सेवा उपयोग कर सकता है। माइक उपलब्ध न हो तो लिखें या उदाहरण चुनें।'}</p>
+      <p>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें। आवाज़ पहचानने के लिए आपका ब्राउज़र इसे ऑनलाइन सेवा को भेज सकता है।</p>
+      {state.screen==='listening'&&<div className="capture-panel">
+        <p data-voice-timer>बाकी समय: {voiceSeconds} सेकंड (कुल सीमा 30 सेकंड)</p>
+        <p>सुनने की स्थिति: {state.recognition==='stopping'?'रुक रहा है':'सुन रहे हैं'}</p>
+        <p className="transcript" data-voice-interim aria-live="off">{voicePreview.text||'आपकी आवाज़ के शब्द यहाँ दिखेंगे।'}</p>
+        <p>यह अभी जाँचा हुआ अंतिम विवरण नहीं है। गोपनीय संख्या छिपाने की कोशिश की जाती है।</p>
+        <button type="button" className="primary" disabled={state.recognition==='stopping'} onClick={stopMic}>बात पूरी हुई</button>
+        <button type="button" className="secondary" onClick={cancelMic}>रद्द करें</button>
+      </div>}
+      {state.screen!=='input'&&state.screen!=='listening'&&<button type="button" className="primary secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
       {state.screen==='input'&&<form onSubmit={submit}>
         {editingExample&&<p>आप काल्पनिक उदाहरण सुधार रहे हैं, नया असली मामला नहीं।</p>}
         {!editingExample&&state.description&&<p>इसी मामले में पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए “नया मामला / सब साफ़ करें” चुनें।</p>}
@@ -102,8 +236,12 @@ export function App() {
         <p className="transcript" data-transcript>{state.description.sanitized.text}</p>
         {state.description.sanitized.masks.length>0&&<p>गोपनीय जानकारी छिपाने की कोशिश की गई है। उसे फिर से न लिखें।</p>}
         {!state.description.confirmed&&<button type="button" className="primary secondary"
-          onClick={()=>dispatch({type:'confirm-description',token:revisionToken(state)})}>हाँ, सही है</button>}
+          onClick={()=>send({type:'confirm-description',token:revisionToken(state)})}>हाँ, सही है</button>}
         <button type="button" className="secondary" onClick={()=>openInput(true)}>विवरण सुधारें</button>
+        {state.description.source==='voice'&&<>
+          {canContinue&&<button type="button" className="primary secondary" onClick={()=>mic(true)}>और बोलिए</button>}
+          <button type="button" className="secondary" onClick={()=>mic(false)}>दोबारा बोलिए</button>
+        </>}
         <button type="button" className="quiet" onClick={()=>openInput()}>दोबारा लिखिए</button>
         {!isExample&&<p>इसी मामले का विवरण सुधारने या दोबारा लिखने पर पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए नीचे “नया मामला / सब साफ़ करें” चुनें।</p>}
       </section>
@@ -111,9 +249,9 @@ export function App() {
     </>}
     {isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
     <div id="incident-questions" key="incident-questions">
-      {isResult?<Questions key={state.sessionId+':'+state.revision} state={state} guidance={guidance} dispatch={dispatch}/>:null}
+      {isResult?<Questions key={state.sessionId+':'+state.revision} state={state} guidance={guidance} dispatch={send}/>:null}
     </div>
-    {state.emergency&&<button type="button" className="quiet" onClick={()=>dispatch({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
+    {state.emergency&&<button type="button" className="quiet" onClick={()=>send({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
     <section className="panel">
       <button type="button" className="secondary" aria-expanded={examples} onClick={()=>setExamples(v=>!v)}>उदाहरण / स्थिति चुनें</button>
       {examples&&<div data-scenarios><p>काल्पनिक उदाहरण चुनने से पिछला मामला साफ़ होगा।</p>
