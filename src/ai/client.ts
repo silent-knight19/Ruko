@@ -12,10 +12,11 @@ export function parseCapabilities(value:unknown):Capabilities|null{
   const providers=parseProviderOrder(value.providers);
   return value.mode==='synthetic-only'&&providers?{version:'1',enabled:true,mode:'synthetic-only',providers}:null;
 }
+function discard(response:Response){void response.body?.cancel().catch(()=>{});}
 async function boundedJson(response:Response):Promise<unknown>{
-  if(!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')??''))throw Error('invalid response');
+  if(!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')??'')){discard(response);throw Error('invalid response');}
   const length=response.headers.get('content-length');
-  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX_CONTEXT_BYTES))throw Error('invalid response size');
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX_CONTEXT_BYTES)){discard(response);throw Error('invalid response size');}
   const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
   let bytes=0,text='';
   try{
@@ -38,23 +39,33 @@ async function requestJson(path:'/api/context/capabilities'|'/api/context/extrac
     return response;
   });
   const response=await abortable(pending,signal);
-  if(response.redirected)throw Error('redirected response');
+  if(response.redirected){discard(response);throw Error('redirected response');}
   if(response.status===404&&path==='/api/context/capabilities'){void response.body?.cancel().catch(()=>{});return {ok:false,value:DISABLED};}
   return {ok:response.ok,value:await abortable(boundedJson(response),signal)};
 }
+// Portable deadline: do not assume AbortSignal.any/timeout on older phones.
+function deadlineFor(parent:AbortSignal,ms:number){
+  const controller=new AbortController();
+  let expired=false;
+  const abort=()=>controller.abort();
+  parent.addEventListener('abort',abort,{once:true});
+  if(parent.aborted)abort();
+  const timer=setTimeout(()=>{expired=true;abort();},ms);
+  return {signal:controller.signal,expired:()=>expired,dispose:()=>{clearTimeout(timer);parent.removeEventListener('abort',abort);}};
+}
 export async function getCapabilities(parent:AbortSignal,transport:typeof fetch=fetch):Promise<Capabilities>{
   if(parent.aborted)return DISABLED;
-  const signal=AbortSignal.any([parent,AbortSignal.timeout(2000)]);
+  const deadline=deadlineFor(parent,2000),signal=deadline.signal;
   try{
     const response=await requestJson('/api/context/capabilities',{method:'GET',headers:{accept:'application/json'}},signal,transport);
     return !signal.aborted&&response.ok?parseCapabilities(response.value)??DISABLED:DISABLED;
-  }catch{return DISABLED;}
+  }catch{return DISABLED;}finally{deadline.dispose();}
 }
 export async function extractContext(request:ContextRequest,parent:AbortSignal,transport:typeof fetch=fetch):Promise<ClientResult>{
   const approved=parseContextRequest(request);
   if(!approved)return {ok:false,error:'invalid'};
   if(parent.aborted)return {ok:false,error:'cancelled'};
-  const deadline=AbortSignal.timeout(TOTAL_CONTEXT_DEADLINE_MS),signal=AbortSignal.any([parent,deadline]);
+  const deadline=deadlineFor(parent,TOTAL_CONTEXT_DEADLINE_MS),signal=deadline.signal;
   try{
     const response=await requestJson('/api/context/extract',{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify(approved)},signal,transport);
     if(signal.aborted)return {ok:false,error:parent.aborted?'cancelled':'timeout'};
@@ -66,5 +77,5 @@ export async function extractContext(request:ContextRequest,parent:AbortSignal,t
       !isMember(PROVIDERS,value.provider)||!approved.providerOrder.includes(value.provider))return {ok:false,error:'invalid_output'};
     const extraction=parseExtraction(value.extraction,approved.clauses);
     return extraction?{ok:true,provider:value.provider,extraction}:{ok:false,error:'invalid_output'};
-  }catch{return {ok:false,error:parent.aborted?'cancelled':deadline.aborted?'timeout':'unavailable'};}
+  }catch{return {ok:false,error:parent.aborted?'cancelled':deadline.expired()?'timeout':'unavailable'};}finally{deadline.dispose();}
 }

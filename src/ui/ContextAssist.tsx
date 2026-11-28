@@ -61,7 +61,7 @@ export function ContextAssist({state,current,owner,dispatch}:{state:IncidentStat
       if(!permitted(token)||current().description?.context?.proposalRevision!==token.revision)return;
       finish('proposal',NAME[result.provider]+' की सुझाई बात — पुष्टि करें');return;
     }
-    finish('done',decision.template?'संदर्भ जाँच ने ऊपर की सावधानी की सलाह का समर्थन किया।':'AI से कोई नई पुष्ट बात नहीं मिली। ऊपर की सलाह अपनाएँ।');
+    finish('done',NAME[result.provider]+': '+(decision.template?'संदर्भ जाँच ने ऊपर की सावधानी की सलाह का समर्थन किया।':'AI से कोई नई पुष्ट बात नहीं मिली। ऊपर की सलाह अपनाएँ।'));
   }
   function answer(value:QuestionAnswer){
     const token=operation.current;

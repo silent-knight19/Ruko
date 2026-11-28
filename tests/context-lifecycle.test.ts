@@ -90,6 +90,16 @@ describe('AI ownership and exact same-origin client',()=>{
     }
     expect(await extractContext({...req,providerOrder:['groq']},signal,vi.fn<typeof fetch>().mockResolvedValue(response(valid)))).toEqual({ok:false,error:'invalid_output'});
   });
+  it('enforces a bounded portable deadline even with a non-cooperating fetch',async()=>{
+    vi.useFakeTimers();
+    try{
+      const transport=vi.fn<typeof fetch>().mockImplementation(()=>new Promise(()=>{}));
+      const pending=extractContext(req,new AbortController().signal,transport);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(await pending).toEqual({ok:false,error:'timeout'});
+      expect(vi.getTimerCount()).toBe(0);
+    }finally{vi.useRealTimers();}
+  });
   it('bounds cancellation even if fetch ignores abort',async()=>{
     const controller=new AbortController(),transport=vi.fn<typeof fetch>().mockImplementation(()=>new Promise(()=>{}));
     const result=extractContext(req,controller.signal,transport);
