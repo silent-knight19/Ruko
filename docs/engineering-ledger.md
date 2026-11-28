@@ -6,8 +6,9 @@ Date: 28 November 2026 (IST). Product and safety scope remains frozen.
 |---|---|---|
 | B00 | Completed | Root commit 42c9948c0796c596a7e5d4bf14934bb8e9a5a880; README only; verified main, public metadata and zero parents |
 | P1-01 | Merged | PR #1; main 2d57dd6e8fdf83e92b1de1cd61e909ffef554777; main CI run 46124760591 quality and docker-smoke passed |
-| P1-02 | In progress | Pure domain contracts and incident reducer; tests and PR evidence pending |
-| P1-03–04 | Planned | Sanitizer/analyzer, typed journey |
+| P1-02 | Merged | PR #2; main 434ab108e889d336230fbb3f59d4fe3463a11b91; main CI 46125153708 passed |
+| P1-03 | In progress | Contextual analysis and frozen regression oracle |
+| P1-04 | Planned | Typed journey |
 | P2-01–03 | Planned | Speech, local Hindi audio, handoffs |
 | P3-01 | Planned | Release acceptance |
 | P4 | Planned | Submission package |
@@ -25,3 +26,5 @@ CI run 46124613730 generated the updated lockfile (Node 24 runner); checksum cf2
 P1-02 task card: Phase 0 §§5–6, 8.2, 9.1; rulebook §12.3; G06 plus pure G04/G05/G09 contracts. Base 2d57dd6e8fdf83e92b1de1cd61e909ffef554777. Two-hour planned allocation. Implement typed incident state, four independent harm values, narrative/answer contradictions, explicit corrections, eligibility, pure action/clip planning, and revision/generation invalidation. Exhaustive 256 answer combinations plus focused synthetic route/clarification/audio/state tests. No new dependencies, analyzer, masking implementation, media effects, UI controls or real-device claims. Unconditional Chakshu requires completed applicable no-harm triage plus all three eligibility states; pending triage offers conditional information. Forwarding question is required to reach PREVENT only with forwarding context or an explicit forwarding answer. Explicit correction overrides only the selected narrative harm hint for the current description; new descriptions discard this override while keeping explicit answers. UI must render conditional financial-report action with 1930/NCRP if suspected fraud, baseline actions separately from expanded guidance, and never hide urgent modules. Audio intents are pure contracts; the later adapter must still validate generations, source and actual media lifecycle. Actual test/merge evidence belongs in PR discussion.
 
 P1-02 self-review of initial head: first CI run 46124995753 passed; review found four static gaps (scenario session leakage, repeated contradictory answer changes, replay of stale ordinary verdict on input, reporting based on ambiguous digital-arrest pretext/unknown eligibility). Corrected with regressions before merge. Scenario selection explicitly starts a new example incident; ordinary typed edits preserve incident answers. Prior decisive answers remain evidence until scoped explicit correction (including unknown); ambiguous narrative is not a fraud finding. No actual media operation is implemented.
+
+P1-03 task card: Phase 0 §§7, 9.1, 10; rulebook §12.3; G07/G08 and domain G06. Five-hour allocation; base 434ab108e889d336230fbb3f59d4fe3463a11b91. Pure masking, normalization, clause evidence, risk and harm hints; no new dependencies or UI/media changes. Preserve all source fixture IDs/labels and required/forbidden behaviors; distinguish executable domain tests from pending UI/media/device gates. Test mixed digits, split fragments, number words, contextual amounts, explicit correction and no raw value in returned metadata. Independent holdout not claimed. Merge only after oracle, full CI and separate review.
