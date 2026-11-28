@@ -49,10 +49,17 @@ describe('fixed Hindi audio controller',()=>{
     s.media.requests[0]?.reject();await Promise.resolve();
     expect(s.statuses.at(-1)).toBe('failed');s.media.finish();expect(s.media.plays).toHaveLength(1);
   });
+  it('reports current play rejection even before currentSrc selects the new resource',async()=>{
+    const s=setup();s.controller.start(['route_loss'],s.gate);
+    s.media.currentSrc='/old.mp3';s.media.requests[0]?.reject();await Promise.resolve();
+    expect(s.statuses.at(-1)).toBe('failed');
+  });
   it('stops on a real current media error',()=>{
     const s=setup();s.controller.start(['route_device','route_loss'],s.gate);
     s.media.dispatchEvent(new Event('error'));expect(s.statuses.at(-1)).toBe('loading');
-    s.media.error={code:4,message:'unsupported'} as MediaError;s.media.dispatchEvent(new Event('error'));
+    s.media.error={code:4,message:'unsupported'} as MediaError;
+    s.media.currentSrc='/obsolete.mp3';s.media.dispatchEvent(new Event('error'));expect(s.statuses.at(-1)).toBe('loading');
+    s.media.currentSrc=s.media.src;s.media.dispatchEvent(new Event('error'));
     expect(s.statuses.at(-1)).toBe('failed');expect(s.media.plays).toHaveLength(1);
   });
   it('never advances after gate change or stop/disposal, even on pending settlement',async()=>{

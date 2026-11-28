@@ -19,6 +19,11 @@ const combinations = HARM_ANSWERS.flatMap(loss => HARM_ANSWERS.flatMap(credentia
   HARM_ANSWERS.flatMap(device => HARM_ANSWERS.map(forwarding => ({ loss, credential, device, forwarding })))));
 
 describe('additive harm routing (Phase 0 §6)', () => {
+  it('retains generic spoken verification guidance for unclear risk without a specific playbook',()=>{
+    const g=deriveGuidance(input());
+    expect(g.primaryPlaybook).toBeNull();
+    expect(g.playlist).toEqual(['verdict_u','stop_first','play_generic']);
+  });
   it.each(combinations)('loss=$loss credential=$credential device=$device forwarding=$forwarding',
     answers => {
       const g = deriveGuidance(input({ answers }));

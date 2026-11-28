@@ -42,8 +42,7 @@ export class AudioController {
       this.media.src=url;
       const expected=this.media.src;
       const attempt=this.attempt;
-      const valid=()=>active() && attempt===this.attempt && this.media.src===expected &&
-        (!this.media.currentSrc || this.media.currentSrc===expected);
+      const valid=()=>active() && attempt===this.attempt && this.media.src===expected;
       const fail=()=>{
         if(!valid())return;
         this.stop(false);this.status('failed');
@@ -52,7 +51,10 @@ export class AudioController {
         if(!valid()||!this.media.ended||this.media.currentSrc!==expected)return;
         next();
       };
-      const error=()=>{if(this.media.error)fail();};
+      // A media error event needs the selected resource as well as actual error state.
+      // The play() promise already belongs to this attempt, even if resource
+      // selection has not yet updated currentSrc when it rejects.
+      const error=()=>{if(this.media.error&&(!this.media.currentSrc||this.media.currentSrc===expected))fail();};
       this.media.addEventListener('ended',ended);
       this.media.addEventListener('error',error);
       this.detach=()=>{

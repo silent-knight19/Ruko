@@ -178,7 +178,9 @@ export function deriveGuidance(input: GuidanceInput): Guidance {
     if (has('UNKNOWN')) playlist.push('route_unknown');
   } else if (input.analysis !== null) {
     playlist.push(VERDICT_CLIP[input.analysis.risk], 'stop_first');
-    if (primaryPlaybook !== null) playlist.push(PLAYBOOK_CLIP[primaryPlaybook]);
+    // The written prevention panel uses GENERIC when no specific playbook
+    // applies; audio must convey the same cautious guidance.
+    playlist.push(PLAYBOOK_CLIP[primaryPlaybook ?? 'GENERIC']);
   }
   const replayableClips = harm.modules.length > 0 ? playlist :
     [...new Set<ClipId>(['stop_first', ...playlist, ...secondaryPlaybooks.map(p => PLAYBOOK_CLIP[p])])];

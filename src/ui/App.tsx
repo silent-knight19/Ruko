@@ -12,6 +12,12 @@ import type { CallStatus } from '../domain/types';
 import { AUDIO_COPY, audioAssetsReady, clipSource } from '../content/audio';
 import { AudioController } from '../audio/controller';
 import type { AudioStatus } from '../audio/controller';
+import type { ClipId } from '../content/contracts';
+
+const URGENT_AUDIO_LABEL: Partial<Record<ClipId,string>>={
+  route_device:'फोन की सुरक्षा', route_loss:'पैसों की मदद', route_exposure:'बैंक की जानकारी की सुरक्षा',
+  play_forward:'कॉल फॉरवर्डिंग', route_unknown:'तुरंत जाँच और मदद',
+};
 
 const CALL_OPTIONS: readonly [CallStatus,string][] = [['active','हाँ'],['inactive','नहीं / कॉल काट दी'],['unknown','पता नहीं']];
 const errorCopy:Record<Exclude<SpeechEnd['reason'],'ended'|'limit'>,string>={
@@ -291,7 +297,7 @@ export function App() {
       {audioPreview.length>0&&<details><summary>सलाह के शब्द पढ़ें</summary>
         {audioPreview.map(clip=><p key={clip}>{AUDIO_COPY[clip]}</p>)}</details>}
       {guidance.harm.modules.length>0&&audioPreview.map(clip=><button type="button" className="secondary" key={clip}
-        disabled={!audioAllowed} onClick={()=>send({type:'replay',clip})}>सुनिए: {AUDIO_COPY[clip]}</button>)}
+        disabled={!audioAllowed} onClick={()=>send({type:'replay',clip})}>सुनिए: {URGENT_AUDIO_LABEL[clip]??AUDIO_COPY[clip]}</button>)}
     </section>
     <button type="button" className="secondary" onClick={reset}>नया मामला / सब साफ़ करें</button>
     <footer className="panel"><p id="privacy">{PRIVACY}</p><p>{DISCLAIMER}</p>
