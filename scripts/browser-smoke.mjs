@@ -152,7 +152,7 @@ try{
     }
   });
   await send('Runtime.enable');await send('Network.enable');await send('Page.enable');
-  await send('Page.navigate',{url:origin});
+  await send('Page.navigate',{url:origin+'/?legacy=1'});
   await expectPage('document.querySelector("main")?.dataset.stage==="age"','Age selection did not render');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-age-step]"))&&!document.querySelector(".voice-panel,.main-nav,[data-issue-step]")'),true,'Age step contains unrelated controls');
   await assertLayout(320);
@@ -549,7 +549,7 @@ try{
   await activateEmergency(' ','Space',32,' ');
   assert.deepEqual(await evaluate('[localStorage.length,sessionStorage.length]'),[0,0]);
   assert.equal(await evaluate('indexedDB.databases().then(d=>d.length)'),0);
-  assert.equal(await evaluate('location.href'),origin+'/');
+  assert.equal(await evaluate('location.href'),origin+'/?legacy=1');
   assert.equal(await evaluate('document.querySelectorAll("audio,video").length'),0);
   // P2-01: synthetic browser recognition exercises the actual built UI and
   // adapter. This is a mocked vendor stream, NOT a physical Hindi ASR test.
@@ -846,8 +846,8 @@ try{
     assert.equal(await evaluate(quiet),true);
     console.log('No-model text fallback PASS; actual Kokoro synthesis and listening NOT RUN.');
   }
-  // Replacement experience is a distinct route until physical/live proof passes.
-  await send('Page.navigate',{url:origin+'/?redesign=1'});
+  // The redesigned experience must be the default route; retain old regression coverage explicitly.
+  await send('Page.navigate',{url:origin+'/'});
   await expectPage('Boolean(document.querySelector("[data-redesign-app]"))','Redesign home not rendered');
   await assertLayout(320);
   await click('लिखकर बताइए');
