@@ -1,11 +1,12 @@
 // Explicit operator setup only: never imported by the app or run by default CI/build.
 import { createHash } from 'node:crypto';
 import { createReadStream,createWriteStream } from 'node:fs';
-import { lstat,mkdir,mkdtemp,rename,rm } from 'node:fs/promises';
+import { lstat,mkdtemp,rename,rm } from 'node:fs/promises';
 import { dirname,join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Transform,Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { plainDirectory } from './kokoro-paths.mjs';
 import { KOKORO_ASSETS,KOKORO_REPOSITORY,KOKORO_REVISION } from '../src/audio/kokoro-assets.ts';
 
 const root=fileURLToPath(new URL('../assets/kokoro/',import.meta.url));
@@ -20,12 +21,13 @@ async function inspect(path,asset){
     return hash.digest('hex')===asset.sha256;
   }catch(error){if(error?.code==='ENOENT')return false;throw error;}
 }
-await mkdir(root,{recursive:true});
+await plainDirectory(dirname(root),false);
+await plainDirectory(root,!verifyOnly);
 for(const asset of KOKORO_ASSETS){
   const target=join(root,asset.path);
+  await plainDirectory(dirname(target),!verifyOnly);
   if(await inspect(target,asset)){console.log('Verified '+asset.path);continue;}
   if(verifyOnly)throw Error('Missing or invalid Kokoro asset: '+asset.path);
-  await mkdir(dirname(target),{recursive:true});
   const staging=await mkdtemp(join(root,'.staging-'));
   const temp=join(staging,'asset');
   try{
