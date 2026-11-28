@@ -712,6 +712,12 @@ try{
   assert.equal(await evaluate('document.querySelector("[data-ai-warning-score]").dataset.aiWarningScore'),'4','AI provisional warning score missing');
   assert.equal(await evaluate('document.querySelector("[data-warning-score]").dataset.warningScore'),'insufficient','Unconfirmed AI result changed score');
   await expectPage('Boolean(document.querySelector("[data-assessment-detail]"))','Detailed assessment missing');
+  await expectPage('Boolean(document.querySelector("[data-report-summary]"))&&Boolean(document.querySelector("[data-stat-national]"))','Sourced detailed report missing');
+  assert.equal(await evaluate('document.querySelector("[data-assessment-detail] [data-scam-statistics]").open'),false,'Uncertain case should not open alarming population statistics by default');
+  await clickSelector('[data-assessment-detail] [data-scam-statistics] summary');
+  await expectPage('document.querySelector("[data-stat-national]").textContent.includes("24,02,579")&&document.querySelector("[data-stat-national]").textContent.includes("22,495")','National statistics not shown correctly');
+  await assertLayout(320);
+
   const approved=await evaluate('window.__aiRequests[0]');
   assert.deepEqual(approved.clauses.map(c=>c.text),displayed);
   assert.deepEqual(approved.providerOrder,['groq','gemini']);

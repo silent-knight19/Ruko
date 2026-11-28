@@ -19,6 +19,8 @@ import type { AudioStatus } from '../audio/controller';
 import type { ClipId } from '../content/contracts';
 import { Icon, VoiceBars } from './Visuals';
 import { ContextAssist } from './ContextAssist';
+import { guideStatistics } from '../content/scam-statistics';
+import { ScamStatistics } from './ScamStatistics';
 import { ContextOwnership } from '../ai/ownership';
 import { AgeStep,IssueStep,ScamGuideStep,ISSUE_PROMPT } from './Journey';
 import type { ScamGuide } from '../content/scam-library';
@@ -425,6 +427,7 @@ export function App() {
     {!guidance.harm.modules.length&&!(onCase&&isResult&&state.description)&&!entryView&&audioControls}
     {onCase&&isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
     {onCase&&isResult&&state.description&&<AssessmentBreakdown state={state}/>}
+    {onCase&&isResult&&matchedGuide&&<ScamStatistics rows={guideStatistics(matchedGuide.id)} national={false}/>}
 
     {onCase&&isResult&&<div className="next-steps">
       <button type="button" data-result-view="questions" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>

@@ -10,6 +10,8 @@ import type { QuestionAnswer } from '../domain/types';
 import { ANSWER,INDICATOR } from '../content/hindi';
 import { suggestedFindings,aiWarningIndex } from '../ai/findings';
 import { suggestedScamGuide } from '../ai/guide';
+import { guideStatistics } from '../content/scam-statistics';
+import { ScamStatistics } from './ScamStatistics';
 import type { ScamGuide } from '../content/scam-library';
 type Phase='idle'|'checking'|'preview'|'pending'|'proposal'|'done'|'unavailable'|'cancelled';
 const NAME:Record<Provider,string>={groq:'Groq',gemini:'Gemini'};
@@ -110,6 +112,7 @@ export function ContextAssist({state,current,owner,dispatch,liveOnly=false,prima
       {findings.length?<><p>नीचे संभावित संकेत हैं, पुष्ट तथ्य नहीं। ये अपने आप आपका स्कोर या जरूरी मदद नहीं बदलते।</p><ul className="analysis-signals">{findings.map(f=><li key={f.indicator}><h3>{INDICATOR[f.indicator]}</h3><p className="evidence-quote">“{f.quote}”</p><p>{f.reason}</p></li>)}</ul></>:<p>दिए गए विवरण से कोई नया स्पष्ट संकेत नहीं मिला। इसका अर्थ सुरक्षित होना नहीं है।</p>}
       <p>AI ने कॉल करने वाले की पहचान या आपके बैंक खाते की जाँच नहीं की है।</p></div>}
     {phase==='done'&&suggestion&&<div className="cached-answer panel" data-ai-suggested-guide={suggestion.id}><h3>{suggestion.title}</h3><p>AI द्वारा सुझाया गया संबंधित विषय। यह सामान्य जानकारी है, पक्का आकलन नहीं।</p><p>{suggestion.explanation}</p><ol className="guide-steps">{suggestion.steps.map(step=><li key={step}>{step}</li>)}</ol></div>}
+    {phase==='done'&&suggestion&&<ScamStatistics rows={guideStatistics(suggestion.id)} national={false}/>}
     {state.description?.context?.questionUsed&&phase==='idle'&&<p>इस विवरण के लिए अतिरिक्त सवाल पहले दिखाया जा चुका है।</p>}
   </section>;
 }

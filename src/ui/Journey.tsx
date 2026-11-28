@@ -1,3 +1,5 @@
+import { guideStatistics } from '../content/scam-statistics';
+import { ScamStatistics } from './ScamStatistics';
 import { useState } from 'react';
 import { Icon } from './Visuals';
 import { FEATURED_GUIDES, SCAM_GUIDES, SCAM_SOURCES, SCAM_LIBRARY_VERSION, getScamGuide, searchScamGuides } from '../content/scam-library';
@@ -71,6 +73,7 @@ export function ScamGuideStep({guide,back,describe,urgent}:{guide:ScamGuide;back
     <ol className="guide-steps">{guide.steps.map(step=><li key={step}>{step}</li>)}</ol>
     <button type="button" className="primary" data-scam-describe onClick={()=>describe(guide.route)}>मेरे साथ ऐसा हुआ — बताएं</button>
     <button type="button" className="secondary guide-urgent" data-scam-urgent onClick={urgent}>पैसे कट गए? तुरंत मदद लें</button>
+    <ScamStatistics rows={guideStatistics(guide.id)}/>
     <details className="guide-sources"><summary>जानकारी के स्रोत</summary>
       {guide.sources.map(id=><p key={id}><a href={SCAM_SOURCES[id].url} target="_blank" rel="noopener noreferrer">{SCAM_SOURCES[id].label}</a></p>)}
       <p>अंतिम स्रोत समीक्षा: 28 नवंबर 2026</p>
