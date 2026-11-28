@@ -32,7 +32,7 @@ describe('voice-led UI redesign',()=>{
     expect(markup.indexOf('class="emergency primary"')).toBeLessThan(markup.indexOf('workspace workspace-split'));
     expect(markup.match(/class="panel gate"/g)).toHaveLength(1);
     expect(markup).toContain('data-call-status="unknown"');
-    expect(markup).toContain('aria-describedby="voice-status"');
+    expect(markup).toContain('aria-describedby="voice-status privacy"');
   });
   it('uses local decorative voice graphics and a labelled primary voice action',()=>{
     expect(markup).toContain('brand-mark');
