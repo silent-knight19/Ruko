@@ -62,7 +62,7 @@ function HarmQuestion({kind,state,guidance,dispatch,exposure=false}:{kind:HarmKi
     }}/></div>}
   </fieldset>;
 }
-export function Questions({state,guidance,dispatch}:{state:IncidentState;guidance:Guidance;dispatch:Dispatch<IncidentEvent>}) {
+export function Questions({state,guidance,dispatch,priorityOnly=false}:{state:IncidentState;guidance:Guidance;dispatch:Dispatch<IncidentEvent>;priorityOnly?:boolean}) {
   const d=state.description;
   const q=d?.analysis.clarification;
   const panel=useRef<HTMLElement>(null);
@@ -81,7 +81,7 @@ export function Questions({state,guidance,dispatch}:{state:IncidentState;guidanc
   const questionOrder=[...new Set<HarmKind|'risk'>([
     ...(guidance.offerExposureQuestion?['credential' as const]:[]),
     ...(riskQuestion?['risk' as const]:[]),
-    ...guidance.harm.questions,
+    ...(!priorityOnly?guidance.harm.questions:[]),
   ])];
   return <section className="panel question-panel" ref={panel} tabIndex={-1} data-question-panel aria-labelledby="questions-title"><h2 id="questions-title">कुछ जरूरी बातें</h2>
     <p>जवाब देना जरूरी नहीं है। मदद अभी भी ले सकते हैं।</p>
@@ -93,8 +93,7 @@ export function Questions({state,guidance,dispatch}:{state:IncidentState;guidanc
           exposure={kind==='credential'&&guidance.offerExposureQuestion}/>:null)}
   </section>;
 }
-export function Prevention({guidance,state,dispatch}:{guidance:Guidance;state:IncidentState;dispatch:Dispatch<IncidentEvent>}) {
-  const reports=guidance.actions.filter(id=>REPORT_ACTIONS.has(id));
+export function Prevention({guidance}:{guidance:Guidance}) {
   return <>
     <section className="panel prevention-panel" aria-labelledby="steps-title"><h2 id="steps-title">पहले सुरक्षित कदम उठाइए</h2>
       <Baseline/>
@@ -103,6 +102,11 @@ export function Prevention({guidance,state,dispatch}:{guidance:Guidance;state:In
         {guidance.secondaryPlaybooks.map(p=><li key={p}>{PLAYBOOK_COPY[p]}</li>)}
       </ul></details>}
     </section>
+  </>;
+}
+export function Reporting({guidance,state,dispatch}:{guidance:Guidance;state:IncidentState;dispatch:Dispatch<IncidentEvent>}) {
+  const reports=guidance.actions.filter(id=>REPORT_ACTIONS.has(id));
+  return <>
     {reports.length>0?<section className="panel reporting-panel" aria-label="रिपोर्ट करने की जानकारी"><ActionList ids={reports}/></section>:<GeneralReporting/>}
     <ReportingEligibilityPanel guidance={guidance} eligibility={state.eligibility} dispatch={dispatch}/>
   </>;

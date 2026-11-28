@@ -52,8 +52,8 @@ export function ActionList({ids}:{ids:readonly ActionId[]}){
     </>}
   </li>)}</ul>;
 }
-export function FamilyPreview({trustedDevice=false,example=false}:{trustedDevice?:boolean;example?:boolean}){
-  return <details className="panel support-panel"><summary><Icon name="family"/>परिवार को बताइए</summary><p data-family-preview>{FAMILY_MESSAGE}</p>
+export function FamilyPreview({trustedDevice=false,example=false,expanded=false}:{trustedDevice?:boolean;example?:boolean;expanded?:boolean}){
+  return <details className="panel support-panel" open={expanded||undefined}><summary><Icon name="family"/>परिवार को बताइए</summary><p data-family-preview>{FAMILY_MESSAGE}</p>
     {example&&<p>यह काल्पनिक उदाहरण है। इसे असली मामला समझकर न भेजें।</p>}
     {trustedDevice&&<p>अगर फोन पर किसी और का नियंत्रण है, भरोसेमंद दूसरे फोन से मदद लें।</p>}
     <p>WhatsApp में आप खुद भरोसेमंद व्यक्ति चुनें और चाहें तो संदेश भेजें। Ruko अपने आप कोई संदेश नहीं भेजता।</p>

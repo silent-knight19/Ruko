@@ -58,3 +58,7 @@ Ruko offers fixed 1930 and NCRP links, bank contact guidance, optional explicit 
 ## Interface
 
 Voice-led Hindi UI, original local vector icons, high-contrast cream/forest palette, desktop split workspace and mobile-first stacking. Recording status and native remaining-time progress reflect the existing recognition lifecycle; waveform is decorative, not measured microphone amplitude. Animations are limited and respect reduced motion. The original safety, privacy, reporting, and no-key startup contract remains unchanged. Automated browser checks cover 1280/768/320 CSS pixels and 200% text enlargement; physical accessibility and visual acceptance still require device testing.
+
+## Focused navigation
+
+Ruko uses a memory-only, four-destination navigation model: जाँच (check), उदाहरण (fictional examples), रिपोर्ट (official reporting), परिवार (trusted-person sharing). The check journey separates initial safety guidance, capture/input, review/assessment and optional triage; reporting eligibility and family preview have dedicated views. Privacy and limits can be opened separately. In-app navigation preserves the current sanitized draft and answers, cancels media before transition and does not automatically resume it. Urgent actions stay visible whenever harm is indicated; the emergency shortcut and call-status control are accessible across views. No history of incidents is stored; browser URLs are unchanged and the in-app back control returns to the case. Physical visual and usability verification remains a participant task.

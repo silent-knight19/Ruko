@@ -63,7 +63,18 @@ async function pointerClick(expression,label){
   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});
   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});
 }
-async function click(text){await pointerClick(byText(text),text);}
+async function click(text){
+  if(text==='उदाहरण / स्थिति चुनें'&&!await evaluate('Boolean('+byText(text)+')'))return goView('examples');
+  if(text==='परिवार को बताइए')return goView('family');
+  if(text==='दोबारा लिखिए'&&!await evaluate('Boolean('+byText(text)+')'))await goView('case');
+  await pointerClick(byText(text),text);
+}
+async function goView(view){
+  if(await evaluate('document.querySelector("main").dataset.view')===view)return;
+  if(view==='questions'&&!await evaluate('Boolean(document.querySelector("[data-result-view=questions]"))'))await goView('case');
+  await clickSelector(view==='questions'?'[data-result-view=questions]':'[data-nav='+view+']');
+  await expectPage('document.querySelector("main").dataset.view==='+JSON.stringify(view),'Navigation failed: '+view);
+}
 async function clickSelector(selector){await pointerClick('document.querySelector('+JSON.stringify(selector)+')',selector);}
 async function type(text){
   await evaluate('document.querySelector("#description").focus()');
@@ -78,6 +89,7 @@ async function describe(text){
   await expectPage('Boolean(document.querySelector("[data-verdict]"))','No verdict rendered');
 }
 async function answer(kind,value){
+  await goView('questions');
   const label=['yes','no','unknown'][value-1];
   assert.ok(label);
   const selector='#incident-questions [data-harm="'+kind+'"] [data-answer-mode="ordinary"][data-answer="'+label+'"]';
@@ -149,6 +161,29 @@ try{
   await assertLayout(320);
   await evaluate('document.documentElement.style.fontSize=""');
   assert.equal(await evaluate('document.querySelector("button[aria-describedby=audio-status]").disabled'),true,'Unknown call must disable playback');
+  // Dedicated view isolation: home is a focused task, not every module.
+  assert.equal(await evaluate('document.querySelector("main").dataset.view'),'case');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-scenarios],[data-family-preview],[data-reporting],.privacy-footer"))'),false);
+  await goView('examples');
+  assert.equal(await evaluate('document.querySelectorAll("[data-example-id]").length'),3);
+  assert.equal(await evaluate('Boolean(document.querySelector(".voice-panel,[data-family-preview]"))'),false);
+  await goView('report');
+  assert.equal(await evaluate('Boolean(document.querySelector(".report-view"))&&!document.querySelector("[data-scenarios],.voice-panel")'),true);
+  await goView('family');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-family-preview]"))&&!document.querySelector(".report-view,.voice-panel")'),true);
+  await goView('case');
+  await click('लिखकर बताइए');await type('Bank KYC reminder');
+  await goView('examples');await goView('case');
+  assert.equal(await evaluate('document.querySelector("#description").value'),'Bank KYC reminder','Internal navigation lost unsent draft');
+  await click('आकलन देखिए');
+  await expectPage('Boolean(document.querySelector("[data-verdict]"))','Assessment missing after navigation');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-question-panel],[data-reporting],[data-family-preview]"))'),false,'Secondary task leaked into ordinary result');
+  await goView('questions');await answer('loss',2);await goView('report');await goView('questions');
+  assert.equal(await evaluate('document.querySelector("[data-harm=loss]").dataset.selectedAnswer'),'no','Answer did not survive navigation');
+  await goView('family');await click('पैसे भेज दिए या खाते से कटे?');
+  await expectPage('document.querySelector("main").dataset.view==="case"&&Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))','Emergency shortcut from family failed');
+  await goView('report');assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))'),true,'Navigation hid urgent action');
+  await reset();
   // T48/N07: unknown and active gate remain silent; keyboard focus goes to the gate.
   await click('बोलिए');
   await expectPage('document.activeElement.classList.contains("gate")','Mic did not focus call gate');
@@ -171,8 +206,9 @@ try{
   assert.equal(await evaluate('document.querySelectorAll("[data-tailored]").length'),1);
   await answer('credential',1);
   await expectPage('Boolean(document.querySelector("[data-action=bank-now]"))','Credential exposure did not route');
-  assert.equal(await evaluate('document.querySelector("[data-urgent]").compareDocumentPosition(document.querySelector("[data-verdict]"))&4'),4);
   assert.equal(await evaluate('document.querySelectorAll("[data-harm]").length'),3);
+  await goView('case');
+  assert.equal(await evaluate('document.querySelector("[data-urgent]").compareDocumentPosition(document.querySelector("[data-verdict]"))&4'),4);
   await reset();
   // X05: contradiction remains urgent until explicit correction.
   await describe('An unauthorized debit occurred');
@@ -187,6 +223,7 @@ try{
   // Audit M02: real keyboard activation on a same-screen revision must not
   // strand focus on the body after the question panel remounts.
   await describe('An unauthorized debit occurred');
+  await goView('questions');
   await evaluate('document.querySelector("[data-harm=loss] [data-answer=no]").focus()');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
@@ -203,6 +240,7 @@ try{
   await expectPage('Boolean(document.querySelector("#description"))','Retry editor missing');
   await type('Bank KYC reminder');
   await click('आकलन देखिए');
+  await goView('questions');
   await expectPage('Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))&&document.querySelector("[data-harm=loss]")?.dataset.conflict==="yes"','Retry erased unresolved loss contradiction');
   await clickSelector('[data-harm=loss] button.quiet');
   await clickSelector('[data-harm=loss] [data-answer-mode=correction][data-answer=no]');
@@ -210,6 +248,7 @@ try{
   await reset();
   await describe('Bank KYC reminder');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
+  await goView('questions');
   assert.equal(await evaluate('document.querySelector("[data-harm=loss]").dataset.selectedAnswer'),'unanswered');
   await reset();
   // Audit C01/F02: actual rendered mixed/separated synthetic credentials.
@@ -226,6 +265,7 @@ try{
   await describe('मैंने 15,000 रुपये भेज दिए और उन्होंने AnyDesk ऐप भी इंस्टॉल करवाया');
   assert.equal(await evaluate('document.querySelector("[data-urgent] [data-action]").dataset.action'),'device-disconnect');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-action=bank-now]")&&document.querySelector("[data-action=call-1930]"))'),true);
+  await goView('questions');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-harm=credential]")&&document.querySelector("[data-harm=device]"))'),true);
   await assertLayout(320);
   // 200% text enlargement/reflow on a 320-CSS-pixel viewport (not native OS zoom).
@@ -284,9 +324,12 @@ try{
   // P2-03: inspect fixed links only; never navigate, dial, file or send.
   await reset();
   await describe('Unknown caller asked me to click a link');
+  await goView('report');
   await expectPage('Boolean(document.querySelector("[data-reporting=conditional]"))','Optional eligibility missing');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-handoff=chakshu]"))'),false);
+  await goView('case');
   await answer('loss',2);await answer('credential',2);await answer('device',2);
+  await goView('report');
   await clickSelector('[data-report-field=recency] [data-report-value=within30]');
   await clickSelector('[data-report-field=channel] [data-report-value=eligible]');
   await clickSelector('[data-report-field=sender] [data-report-value=available]');
@@ -424,7 +467,7 @@ try{
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Denial scenario did not start');
   await evaluate('window.__rukoSpeech.onerror?.({error:"not-allowed"});true');
   await expectPage('document.querySelector("[role=status]").textContent.includes("अनुमति")','Permission denial not explained');
-  await expectPage('Boolean(document.querySelector("[data-scenarios]"))','Denied voice did not expose scenario fallback');
+  await expectPage('Boolean('+byText('उदाहरण / स्थिति चुनें')+')','Denied voice did not expose scenario fallback');
   assert.equal(await evaluate('Boolean(document.querySelector("#description"))'),true,'Typed fallback missing after denial');
   await reset();
   await click('नहीं / कॉल काट दी');
@@ -460,15 +503,20 @@ try{
   await expectPage('document.querySelector("[data-verdict]")?.dataset.verdict==="UNCLEAR"&&!document.querySelector("[data-urgent]")','Fictional data contaminated new voice case');
   await reset();
 
-  // A user-initiated link click cancels capture synchronously. Prevent the
-  // native navigation in this isolated test; no live external request.
+  // Navigation to a dedicated family view cancels capture synchronously.
+  // Explicit handoff afterward must never restart capture or submit externally.
   await reset();await click('नहीं / कॉल काट दी');await click('बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Handoff capture setup failed');
-  await click('परिवार को बताइए');
-  await evaluate('document.addEventListener("click",e=>{if(e.target.closest("a[data-handoff]"))e.preventDefault();},true);true');
   const handoffAborts=await evaluate('window.__rukoSpeechAborts');
+  await evaluate('window.__rukoOldEnd=window.__rukoSpeech.onend;true');
+  await goView('family');
+  await expectPage('document.querySelector("main").dataset.screen==="input"&&window.__rukoSpeechAborts>'+handoffAborts,'View navigation did not abort recognition');
+  await evaluate('window.__rukoOldEnd?.();document.addEventListener("click",e=>{if(e.target.closest("a[data-handoff]"))e.preventDefault();},true);true');
+  const starts=await evaluate('window.__rukoSpeechStarts');
   await clickSelector('[data-handoff=family]');
-  await expectPage('document.querySelector("main").dataset.screen==="input"&&window.__rukoSpeechAborts>'+handoffAborts,'Handoff did not abort recognition');
+  await goView('case');
+  assert.equal(await evaluate('window.__rukoSpeechStarts'),starts,'View return or handoff auto-resumed capture');
+  assert.equal(await evaluate('document.querySelector("main").dataset.screen'),'input');
   // Asset-bearing acceptance uses real Chrome media. The microphone stream
   // is still mocked; direct asset probes are muted and accelerated, not
   // evidence of pronunciation or physical sound output.
@@ -529,7 +577,7 @@ try{
   }
   assert.deepEqual(external,[],'Unexpected external request');
   assert.deepEqual(errors,[],'Browser runtime/console errors');
-  console.log('Browser smoke passed: typed/scenario parity, gate, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
+  console.log('Browser smoke passed: focused navigation, draft/answer retention, emergency availability across views, typed/scenario parity, gate, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
 }finally{
   socket?.close();
   browser.kill('SIGTERM');
