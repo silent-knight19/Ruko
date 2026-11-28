@@ -9,7 +9,6 @@ import { analyze } from '../domain/analyze';
 import { effectiveAnalysis, revisionToken } from '../app/incident';
 import type { IncidentEvent, IncidentState } from '../app/incident';
 import { ActionList, ReportingEligibilityPanel, GeneralReporting } from './Handoffs';
-import { Icon } from './Visuals';
 
 const ANSWERS = ['yes','no','unknown'] as const;
 const REPORT_ACTIONS = new Set<ActionId>(['call-1930','ncrp','financial-report-conditional','chakshu','chakshu-conditional']);
@@ -19,11 +18,11 @@ export function Baseline() {
 export function Urgent({guidance,example}:{guidance:Guidance;example:boolean}) {
   if (!guidance.harm.modules.length) return null;
   return <section className="panel urgent" aria-labelledby="urgent-title" data-urgent>
-    <p className="section-kicker"><Icon name="alert"/> तुरंत सहायता</p><h2 id="urgent-title" tabIndex={-1}>{HEADLINE[guidance.harm.headline]}</h2>
+    <h2 id="urgent-title" tabIndex={-1}>{HEADLINE[guidance.harm.headline]}</h2>
     {example&&<p>उदाहरण की सलाह — यह आपके खाते की जाँच नहीं है।</p>}
     {guidance.harm.emergency&&!guidance.harm.reportedLoss&&<p>नुकसान अभी पक्का नहीं है। फिर भी मदद ले सकते हैं।</p>}
     <ActionList ids={guidance.actions.filter(id=>id!=='family-share')}/>
-    <p>कॉल या रिपोर्ट खुद शुरू करें। Ruko अपने आप कोई कॉल या रिपोर्ट नहीं करता।</p>
+    <p>कॉल या रिपोर्ट खुद शुरू करें।</p>
   </section>;
 }
 export function Verdict({state}:{state:IncidentState}) {
@@ -31,14 +30,15 @@ export function Verdict({state}:{state:IncidentState}) {
   if(!d)return null;
   const risk:Risk=effectiveAnalysis(state)?.risk??d.analysis.risk;
   return <section className={'panel verdict '+risk.toLowerCase()} aria-labelledby="result-title" data-verdict={risk}>
-    <p className="section-kicker"><Icon name={risk==='UNCLEAR'?'info':'alert'}/>{d.confirmed?'आपने विवरण की पुष्टि की':'प्रारंभिक आकलन — विवरण सुधार सकते हैं'}</p>
-    <h2 id="result-title" tabIndex={-1}>{VERDICT[risk]}</h2>
-    <p>यह बताए गए विवरण का आकलन है, कॉल करने वाले की पहचान की पुष्टि नहीं।</p>
+    {!d.confirmed&&<p className="section-kicker">प्रारंभिक आकलन</p>}
+    <h2 id="result-title" tabIndex={-1}>{risk==='UNCLEAR'?'अभी तय नहीं कर पाए।':VERDICT[risk]}</h2>
+    <p>यह कॉल करने वाले की पहचान की पुष्टि नहीं है।</p>
     {d.context?.confirmedLink&&<p data-context-confirmed>आपकी पुष्टि: कॉल करने वाले ने भेजा हुआ लिंक खोलने को कहा। इस आधार पर अतिरिक्त सावधानी की सलाह है।</p>}
-    {risk==='UNCLEAR'&&<p>सलाह संदिग्ध माँगों के लिए है। सामान्य डिलीवरी या अपने आधिकारिक संपर्क से जाँचे हुए लेन-देन पर पूरी रोक नहीं है।</p>}
-    {d.analysis.evidence.length>0?<ul className="evidence-list" aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
-      <li key={e.indicator}><strong>{INDICATOR[e.indicator]}:</strong> {d.sanitized.text.slice(e.span.start,e.span.end).slice(0,180)}</li>)}</ul>:
-      !d.context?.confirmedLink&&<p>अभी कोई स्पष्ट संदिग्ध संकेत नहीं मिला। इसका मतलब सुरक्षित होने की पुष्टि नहीं है।</p>}
+
+    {d.analysis.evidence.length>0?<details><summary>क्यों?</summary><ul className="evidence-list" aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
+      <li key={e.indicator}><strong>{INDICATOR[e.indicator]}:</strong> {d.sanitized.text.slice(e.span.start,e.span.end).slice(0,180)}</li>)}</ul></details>:
+      !d.context?.confirmedLink&&<p>सुरक्षित होने की पुष्टि नहीं हुई है।</p>}
+    {risk==='UNCLEAR'&&<details><summary>सलाह की सीमा</summary><p>अपने आधिकारिक संपर्क से जाँचे हुए सामान्य लेन-देन पर रोक नहीं है।</p></details>}
   </section>;
 }
 function AnswerButtons({value,onAnswer,correction=false}:{value?:QuestionAnswer;onAnswer:(a:QuestionAnswer)=>void;correction?:boolean}) {
@@ -96,7 +96,7 @@ export function Questions({state,guidance,dispatch,priorityOnly=false}:{state:In
 }
 export function Prevention({guidance}:{guidance:Guidance}) {
   return <>
-    <section className="panel prevention-panel" aria-labelledby="steps-title"><h2 id="steps-title">पहले सुरक्षित कदम उठाइए</h2>
+    <section className="panel prevention-panel" aria-labelledby="steps-title"><h2 id="steps-title">अब क्या करें?</h2>
       <Baseline/>
       <p data-tailored>{guidance.linkAdvice&&(!guidance.primaryPlaybook||guidance.primaryPlaybook==='GENERIC')?LINK_ADVICE:PLAYBOOK_COPY[guidance.primaryPlaybook??'GENERIC']}</p>
       {guidance.linkAdvice&&guidance.primaryPlaybook&&guidance.primaryPlaybook!=='GENERIC'&&<p data-link-advice>{LINK_ADVICE}</p>}

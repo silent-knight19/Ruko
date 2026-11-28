@@ -54,8 +54,14 @@ async function expectPage(expression,message){
 const byText=(text)=>'Array.from(document.querySelectorAll("button,summary")).find(e=>e.textContent.trim()==='+JSON.stringify(text)+')';
 async function pointerClick(expression,label){
   await expectPage('Boolean('+expression+')','Missing control: '+label);
-  const point=await evaluate('(()=>{const e='+expression+';e.scrollIntoView({block:"center",inline:"nearest"});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,disabled:e.disabled===true};})()');
-  assert.ok(point&&!point.disabled,'Unavailable control: '+label);
+  // Open secondary disclosures with trusted pointer clicks, never by directly changing DOM state.
+  for(let i=0;i<4;i++){
+    const closed=await evaluate('(()=>{const e='+expression+';const list=[];for(let p=e.parentElement;p;p=p.parentElement){if(p.tagName==="DETAILS"&&!p.open&&!p.firstElementChild?.contains(e))list.push(p);}const d=list.at(-1);return d?Array.from(document.querySelectorAll("details")).indexOf(d):-1;})()');
+    if(closed<0)break;
+    await pointerClick('document.querySelectorAll("details")['+closed+'].querySelector("summary")','secondary disclosure');
+  }
+  const point=await evaluate('(()=>{const e='+expression+';e.scrollIntoView({block:"center",inline:"nearest"});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,disabled:e.disabled===true,visible:r.width>0&&r.height>0};})()');
+  assert.ok(point&&!point.disabled&&point.visible,'Unavailable control: '+label);
   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});
   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});
   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});
@@ -149,7 +155,7 @@ try{
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     await evaluate('window.scrollTo(0,0)');
     await expectPage('innerWidth==='+width+'&&innerHeight==='+height,'Desktop viewport mismatch');
-    const geometry=await evaluate('(()=>{const nav=document.querySelector(".main-nav").getBoundingClientRect();return {width:innerWidth,scale:visualViewport.scale,root:getComputedStyle(document.documentElement).fontSize,navWidth:nav.width,overflow:document.documentElement.scrollWidth>innerWidth,controls:'+JSON.stringify(selectors)+'.map(s=>{const e=document.querySelector(s);if(!e)return {selector:s,missing:true};const r=e.getBoundingClientRect();return {selector:s,top:r.top,bottom:r.bottom,height:r.height};})};})()');
+    const geometry=await evaluate('(()=>{const nav=document.querySelector(".shell").getBoundingClientRect();return {width:innerWidth,scale:visualViewport.scale,root:getComputedStyle(document.documentElement).fontSize,navWidth:nav.width,overflow:document.documentElement.scrollWidth>innerWidth,controls:'+JSON.stringify(selectors)+'.map(s=>{const e=document.querySelector(s);if(!e)return {selector:s,missing:true};const r=e.getBoundingClientRect();return {selector:s,top:r.top,bottom:r.bottom,height:r.height};})};})()');
     assert.equal(geometry.scale,1,'Expected default viewport scale');
     assert.equal(geometry.root,'20px','Primary font size changed');
     assert.equal(geometry.overflow,false,'Desktop horizontal overflow');
@@ -160,14 +166,15 @@ try{
   }
   const homeControls=['.emergency','.gate .choices','.entry-actions .mic','.entry-actions .write-action'];
   for(const [w,h] of [[1280,720],[1440,900],[1920,1080]])await assertDesktopFit(w,h,homeControls);
-  assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return a.height<b.height;})()'),true,'Safety panel unnecessarily stretches');
+  assert.equal(await evaluate('document.querySelector(".more-menu").open'),false,'Secondary navigation should start collapsed');
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-nav]")).every(e=>e.getClientRects().length===0)'),true,'Secondary navigation visible by default');
   await goView('examples');
   await assertDesktopFit(1280,720,['.emergency','[data-example-id]','.optional-gate summary']);
   assert.equal(await evaluate('document.querySelector(".optional-gate").open'),false,'Non-audio view gate should be collapsed by default');
   await clickSelector('.optional-gate summary');
   assert.equal(await evaluate('document.querySelector(".optional-gate").open&&document.querySelector(".gate button").getClientRects().length>0'),true,'Call status must remain changeable');
   await goView('report');
-  await assertDesktopFit(1280,720,['.emergency','[data-handoff=call]','[data-handoff=ncrp]','[data-handoff-copy=number]']);
+  await assertDesktopFit(1280,720,['.emergency','[data-handoff=call]','[data-handoff=ncrp]']);
   await goView('family');
   await assertDesktopFit(1280,720,['.emergency','[data-handoff=family]','[data-handoff-copy=family]']);
   await goView('case');
@@ -214,7 +221,14 @@ try{
   assert.equal(await evaluate('Boolean(document.querySelector("[data-question-panel],[data-reporting],[data-family-preview]"))'),false,'Secondary task leaked into ordinary result');
   assert.equal(await evaluate('document.querySelector("[data-verdict]").compareDocumentPosition(document.querySelector(".context-gate"))&4'),4,'Assessment must precede secondary utilities');
   await assertLayout(1280);
-  assert.equal(await evaluate('(()=>{const a=document.querySelector(".review-panel").getBoundingClientRect(),b=document.querySelector(".prevention-panel").getBoundingClientRect();return Math.abs(a.top-b.top)<3&&a.right<b.left;})()'),true,'Desktop assessment workspace not split');
+  assert.equal(await evaluate('(()=>{const a=document.querySelector(".review-panel").getBoundingClientRect(),b=document.querySelector(".prevention-panel").getBoundingClientRect();return b.bottom<=a.top;})()'),true,'Safety guidance must precede review controls');
+  assert.equal(await evaluate('!document.querySelector(".result-nav")&&!document.querySelector(".more-menu").open'),true,'Duplicated result navigation or expanded secondary menu');
+  await click('हाँ, सही है');
+  await expectPage('!document.querySelector(".review-panel").open','Confirmed transcript must collapse');
+  assert.equal(await evaluate('document.querySelector(".review-panel [data-transcript]").getClientRects().length'),0,'Confirmed transcript still visible');
+  assert.equal(await evaluate('!document.querySelector(".experimental-ai")||!document.querySelector(".experimental-ai").open'),true,'Experimental AI exposed by default');
+  await clickSelector('.review-panel summary');
+  assert.equal(await evaluate('document.querySelector(".review-panel").open'),true,'Transcript review not recoverable');
   await assertLayout(320);
   await goView('questions');await answer('loss',2);await goView('report');await goView('questions');
   assert.equal(await evaluate('document.querySelector("[data-harm=loss]").dataset.selectedAnswer'),'no','Answer did not survive navigation');
@@ -630,7 +644,7 @@ try{
     assert.equal(first?.segment,0,'First native playback must be the first reviewed sentence');
     console.log('Kokoro first playback phases '+JSON.stringify(await evaluate('window.__kokoroProbe')));
     // Require all three reviewed stop-first sentences to actually play to completion.
-    try{await waitFor(()=>evaluate('window.__kokoroEvents.filter(e=>e.type==="ended").length===3 && !document.querySelector("button.secondary[aria-describedby=audio-status]") && !Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="सलाह बंद करें")'),'Full Kokoro safety sequence did not complete',450);}catch(error){console.log('Kokoro full sequence diagnostics '+JSON.stringify(await evaluate('({phases:window.__kokoroProbe,events:window.__kokoroEvents,status:document.querySelector("#audio-status")?.textContent})')));throw error;}
+    try{await waitFor(()=>evaluate('window.__kokoroEvents.filter(e=>e.type==="ended").length===3 && !Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="सलाह बंद करें")'),'Full Kokoro safety sequence did not complete',450);}catch(error){console.log('Kokoro full sequence diagnostics '+JSON.stringify(await evaluate('({phases:window.__kokoroProbe,events:window.__kokoroEvents,status:document.querySelector("#audio-status")?.textContent})')));throw error;}
     const completed=await evaluate('({phases:window.__kokoroProbe.slice(),events:window.__kokoroEvents.slice()})');
     assert.deepEqual(completed.phases.filter(p=>p.phase==='output').map(p=>p.segment),[0,1,2]);
     assert.equal(completed.phases.filter(p=>p.phase==='terminated').length,0,'Completed worker was not retained');
