@@ -6,6 +6,8 @@ for (let attempt = 0; attempt < 30; attempt += 1) {
   try {
     const response = await fetch(origin, { signal: AbortSignal.timeout(2000) });
     if (response.ok) {
+      assert.equal(response.headers.get('cross-origin-opener-policy'),'same-origin');
+      assert.equal(response.headers.get('cross-origin-embedder-policy'),'require-corp');
       html = await response.text();
       break;
     }

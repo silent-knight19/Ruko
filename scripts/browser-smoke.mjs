@@ -617,12 +617,15 @@ try{
   await reset();await click('नहीं / कॉल काट दी');
   const quiet='window.__rukoMedia.every(m=>m.paused||m.ended)';
   if(process.env.RUKO_REQUIRE_KOKORO==='1'){
+    assert.equal(await evaluate('crossOriginIsolated && typeof SharedArrayBuffer === "function"'),true,'Model-bearing app must support WASM threading on localhost');
+    console.log('Kokoro browser logical cores: '+await evaluate('navigator.hardwareConcurrency'));
     await evaluate(`(()=>{const Native=window.Worker;window.__kokoroProbe=[];window.Worker=class extends Native{
       constructor(...args){super(...args);const start=performance.now();this.addEventListener('message',e=>window.__kokoroProbe.push({phase:e.data.progress??e.data.stage??(e.data.ok?'output':'unknown'),ms:Math.round(performance.now()-start)}));this.addEventListener('error',()=>window.__kokoroProbe.push({phase:'worker-error',ms:Math.round(performance.now()-start)}));this._rukoStarted=start;}
       terminate(){window.__kokoroProbe.push({phase:'terminated',ms:Math.round(performance.now()-this._rukoStarted)});return super.terminate();}
     };return true;})()`);
     await click('सलाह सुनिए / फिर सुनिए');
     try{await expectPage('window.__rukoMedia.some(m=>m.currentSrc.startsWith("blob:")&&!m.paused&&!m.ended)','Actual Kokoro native audio did not start');}catch(error){console.log('Kokoro diagnostics '+JSON.stringify(await evaluate('({phases:window.__kokoroProbe,status:document.querySelector("#audio-status")?.textContent,media:window.__rukoMedia.map(m=>({paused:m.paused,readyState:m.readyState,error:m.error?.code}))})')));throw error;}
+    console.log('Kokoro first playback phases '+JSON.stringify(await evaluate('window.__kokoroProbe')));
     await click('सलाह बंद करें');await expectPage(quiet,'Kokoro stop failed');
     await click('सलाह सुनिए / फिर सुनिए');await goView('report');
     await expectPage(quiet,'Navigation failed to cancel synthesis/playback');

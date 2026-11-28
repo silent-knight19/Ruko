@@ -2,7 +2,7 @@ import { describe,expect,it,vi } from 'vitest';
 import { KokoroPlayback } from '../src/audio/kokoro-playback';
 import type { WorkerPort } from '../src/audio/kokoro-playback';
 import type { MediaPort,AudioStatus } from '../src/audio/controller';
-import { parseTokenManifest } from '../src/audio/kokoro-runtime';
+import { parseTokenManifest,kokoroThreadCount } from '../src/audio/kokoro-runtime';
 import { KOKORO_REVISION } from '../src/audio/kokoro-assets';
 import { SPOKEN_COPY,AUDIO_COPY } from '../src/content/audio';
 import { encodeKokoroWav } from '../src/audio/kokoro-contract';
@@ -29,6 +29,11 @@ function setup(){
 const wav=()=>encodeKokoroWav(new Float32Array([.1,-.1,.2]));
 const manifest=()=>({version:1,revision:KOKORO_REVISION,voice:'hf_alpha',clips:Object.fromEntries(CLIP_IDS.map(id=>[id,{text:SPOKEN_COPY[id],tokens:[1,2]}]))});
 describe('runtime-only Kokoro speech',()=>{
+  it('uses at most four WASM threads only when the origin supports isolation',()=>{
+    for(const cores of [1,2,4,8,16,NaN,Infinity,0,-1,2.5])expect(kokoroThreadCount(false,cores)).toBe(1);
+    expect([1,2,3,4,8,16].map(n=>kokoroThreadCount(true,n))).toEqual([1,2,3,4,4,4]);
+    for(const cores of [NaN,Infinity,0,-1,2.5])expect(kokoroThreadCount(true,cores)).toBe(1);
+  });
   it('preserves exact display text while speaking Hindi acronyms, pauses and helpline digits',()=>{
     expect(AUDIO_COPY.route_loss).toContain('1930');
     expect(SPOKEN_COPY.route_loss).toContain('एक, नौ, तीन, शून्य');

@@ -1,6 +1,6 @@
 import { buildKokoroInputs,encodeKokoroWav,parseKokoroRequest } from './kokoro-contract';
 import { KOKORO_ASSETS,KOKORO_MAX_SAMPLES } from './kokoro-assets';
-import { parseTokenManifest } from './kokoro-runtime';
+import { parseTokenManifest,kokoroThreadCount } from './kokoro-runtime';
 import type { TokenManifest } from './kokoro-runtime';
 type Tensor={data:unknown;dims:readonly number[];dispose?:()=>void};
 type Session={run:(feeds:Record<string,Tensor>)=>Promise<Record<string,Tensor>>;inputNames:readonly string[];outputNames:readonly string[]};
@@ -36,7 +36,7 @@ async function init(progress:(phase:string)=>void){
   const model=await read('model_quantized.onnx',KOKORO_ASSETS[0].maxBytes,KOKORO_ASSETS[0].sha256);
   progress('ort-import');
   const ort=await import(/* @vite-ignore */ new URL('ort.wasm.min.mjs',root).href) as Ort;
-  ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=root.href;
+  ort.env.wasm.numThreads=kokoroThreadCount(self.crossOriginIsolated&&typeof SharedArrayBuffer==='function',navigator.hardwareConcurrency);ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=root.href;
   progress('session');
   const session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
   if([...session.inputNames].sort().join(',')!=='input_ids,speed,style'||session.outputNames.length!==1)throw Error('unexpected model shape');

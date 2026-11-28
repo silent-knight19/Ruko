@@ -17,3 +17,8 @@ export function parseTokenManifest(value:unknown):TokenManifest|null{
   }
   return m as unknown as TokenManifest;
 }
+
+/** Do not oversubscribe a mobile device; unsupported origins stay single-threaded. */
+export function kokoroThreadCount(isolated:boolean,logicalCores:number):number{
+  return isolated&&Number.isSafeInteger(logicalCores)&&logicalCores>0?Math.min(logicalCores,4):1;
+}
