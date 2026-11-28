@@ -7,6 +7,13 @@ type Session={run:(feeds:Record<string,Tensor>)=>Promise<Record<string,Tensor>>;
 type Ort={env:{wasm:{numThreads:number;proxy:boolean;wasmPaths:string}};Tensor:new(type:string,data:BigInt64Array|Float32Array,dims:readonly number[])=>Tensor;InferenceSession:{create:(bytes:ArrayBuffer,options:{executionProviders:string[]})=>Promise<Session>}};
 const scope=self as unknown as {location:Location;onmessage:((event:MessageEvent<unknown>)=>void)|null;postMessage:(message:unknown,transfer?:Transferable[])=>void};
 const root=new URL('/kokoro/',scope.location.origin);
+// Only fixed reviewed sentence WAVs; never retain ownership tokens or user data.
+const cache=new Map<string,ArrayBuffer>();let cachedBytes=0;
+const MAX_CACHE_BYTES=8*1024*1024,MAX_CACHE_ENTRIES=16;
+function remember(key:string,wav:ArrayBuffer){
+  while(cache.size>=MAX_CACHE_ENTRIES||cachedBytes+wav.byteLength>MAX_CACHE_BYTES){const first=cache.keys().next().value;if(first===undefined)return;cachedBytes-=cache.get(first)!.byteLength;cache.delete(first);}
+  cache.set(key,wav);cachedBytes+=wav.byteLength;
+}
 let stage='manifest';
 let initialized:Promise<{ort:Ort;session:Session;manifest:TokenManifest;voice:ArrayBuffer}>|null=null,busy=false;
 async function read(name:string,maxBytes:number,digest?:string){
@@ -48,6 +55,9 @@ scope.onmessage=async event=>{
   busy=true;
   const progress=(phase:string)=>{stage=phase;scope.postMessage({progress:phase,request});};
   try{
+    const key=request.clip+':'+request.segment;
+    const cached=cache.get(key);
+    if(cached){progress('cache');const wav=cached.slice(0);scope.postMessage({ok:true,request,wav},[wav]);return;}
     const {ort,session,manifest,voice}=await(initialized??=init(progress));
     progress('inputs');
     const input=buildKokoroInputs(manifest.clips[request.clip].segments[request.segment]!.tokens,voice);
@@ -59,6 +69,7 @@ scope.onmessage=async event=>{
       const audio=outputs[session.outputNames[0]!];
       if(!audio||!(audio.data instanceof Float32Array)||audio.data.length>KOKORO_MAX_SAMPLES||audio.data.length<2400)throw Error('invalid audio');
       const wav=encodeKokoroWav(audio.data);
+      remember(key,wav.slice(0));
       scope.postMessage({ok:true,request,wav},[wav]);
     }finally{for(const t of [...Object.values(feeds),...Object.values(outputs)])t.dispose?.();}
   }catch{scope.postMessage({ok:false,request,stage});}

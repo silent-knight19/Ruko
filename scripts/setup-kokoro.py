@@ -93,6 +93,13 @@ def compile_assets():
         shutil.copyfile(ROOT/'assets/kokoro/voices/hf_alpha.bin',out/'hf_alpha.bin')
         (out/'manifest.json').write_text(json.dumps({'version':2,'revision':REVISION,'voice':'hf_alpha','clips':clips},ensure_ascii=False),encoding='utf-8')
         (out/'provenance.json').write_text(json.dumps({'ortVersion':ORT_VERSION,'ortRegistryIntegrity':info['integrity'],'vocabularyUrl':VOCAB_URL,'vocabularySha256':hashlib.sha256(config).hexdigest(),'g2p':PINS,'modelRevision':REVISION},indent=2),encoding='utf-8')
+        # Preserve upstream attribution and the declared model license in the local build.
+        with urllib.request.urlopen('https://www.apache.org/licenses/LICENSE-2.0.txt',timeout=30) as response:
+            if not response.geturl().startswith('https://'):raise RuntimeError('Invalid license URL')
+            license_text=response.read(32769)
+        if not 9000<len(license_text)<=32768 or b'Apache License' not in license_text or b'Version 2.0' not in license_text:raise RuntimeError('Invalid Apache license text')
+        (out/'KOKORO-LICENSE.txt').write_bytes(license_text)
+        (out/'KOKORO-ATTRIBUTION.txt').write_text('Kokoro-82M by hexgrad; ONNX export and hf_alpha voice by onnx-community. Upstream declared Apache-2.0.\nhttps://huggingface.co/hexgrad/Kokoro-82M\nhttps://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/tree/'+REVISION+'\nRuko has not modified model or voice bytes.\n',encoding='utf-8')
         # Do not publish or claim listening quality merely from successful setup.
         out.rename(target)
     marker=ROOT/'assets/kokoro-build.json'

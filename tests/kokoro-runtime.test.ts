@@ -62,7 +62,46 @@ describe('runtime-only Kokoro speech',()=>{
       expect(s.media.plays.at(-1)).toBe('blob:local-'+(i+1));expect(s.statuses.at(-1)).toBe('playing');
       s.media.finish();expect(s.revoked.at(-1)).toBe('blob:local-'+(i+1));
     }
-    expect(w.requests).toEqual(expected);expect(w.terminated).toBe(true);expect(s.statuses.at(-1)).toBe('idle');
+    expect(w.requests).toEqual(expected);expect(w.terminated).toBe(false);expect(s.statuses.at(-1)).toBe('idle');s.c.dispose();expect(w.terminated).toBe(true);
+  });
+  it('prefetches at most one sentence, plays in order, and reuses only a normally completed worker',async()=>{
+    vi.useFakeTimers();
+    try{
+      const s=setup();s.c.start(['stop_first'],s.gate,token);
+      const w=s.workers[0]!;
+      w.respond({ok:true,request:w.requests[0],wav:wav()});await Promise.resolve();
+      expect(w.requests).toHaveLength(2);expect(s.media.plays).toHaveLength(1);
+      w.respond({ok:true,request:w.requests[1],wav:wav()});await Promise.resolve();
+      expect(w.requests).toHaveLength(2);expect(s.media.plays).toHaveLength(1);
+      s.media.finish();await Promise.resolve();
+      expect(w.requests).toHaveLength(3);expect(s.media.plays).toHaveLength(2);
+      w.respond({ok:true,request:w.requests[2],wav:wav()});
+      s.media.finish();await Promise.resolve();s.media.finish();
+      expect(s.media.plays).toHaveLength(3);expect(w.terminated).toBe(false);
+      s.c.start(['verdict_ps'],s.gate,{...token,generation:8});
+      expect(s.workers).toHaveLength(1);expect(w.requests.at(-1)).toEqual({...token,generation:8,clip:'verdict_ps',segment:0});
+      w.respond({ok:true,request:w.requests.at(-1),wav:wav()});await Promise.resolve();s.media.finish();
+      vi.advanceTimersByTime(30000);expect(w.terminated).toBe(true);
+      s.c.start(['stop_first'],s.gate,{...token,generation:9});expect(s.workers).toHaveLength(2);
+    }finally{vi.useRealTimers();}
+  });
+  it('does not interrupt an audible safety sentence on prefetch failure, then reports failure',async()=>{
+    vi.useFakeTimers();
+    try{
+      const s=setup();s.c.start(['stop_first'],s.gate,token);const w=s.workers[0]!;
+      w.respond({ok:true,request:w.requests[0],wav:wav()});await Promise.resolve();
+      vi.advanceTimersByTime(8000);expect(w.terminated).toBe(true);expect(s.statuses.at(-1)).toBe('playing');
+      s.media.finish();expect(s.statuses.at(-1)).toBe('failed');expect(s.media.plays).toHaveLength(1);
+    }finally{vi.useRealTimers();}
+  });
+  it('hard stop clears prefetched audio and an idle worker',async()=>{
+    const s=setup();s.c.start(['stop_first'],s.gate,token);const w=s.workers[0]!;
+    w.respond({ok:true,request:w.requests[0],wav:wav()});await Promise.resolve();
+    w.respond({ok:true,request:w.requests[1],wav:wav()});s.c.stop();s.media.finish();
+    expect(w.terminated).toBe(true);expect(s.media.plays).toHaveLength(1);expect(s.revoked).toEqual(['blob:local-1']);
+    s.c.start(['verdict_ps'],s.gate,token);const x=s.workers[1]!;
+    x.respond({ok:true,request:x.requests[0],wav:wav()});await Promise.resolve();s.media.finish();s.c.stop();
+    expect(x.terminated).toBe(true);
   });
   it('does not load a model before the call gate and drops cancelled or superseded worker responses',()=>{
     const s=setup();s.block();s.c.start(['stop_first'],s.gate,token);expect(s.workers).toHaveLength(0);

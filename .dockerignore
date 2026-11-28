@@ -9,7 +9,9 @@ dist
 coverage
 test-results
 playwright-report
-docs
+docs/**
+!docs/third-party/
+!docs/third-party/onnxruntime-MIT.txt
 tests/**
 !tests/fixtures/
 !tests/fixtures/context-eval-v1.json
@@ -21,3 +23,7 @@ gateway-dist
 
 .kokoro-venv
 assets/audio/*.mp3
+
+# Build from clean pinned inputs, never from host-generated artifacts.
+public/kokoro
+assets/kokoro-build.json

@@ -35,6 +35,9 @@ jobs:
       - run: npm run build
       - run: npm audit --audit-level=high
   docker-smoke:
+    # Keep explicit model-free regression coverage; full default build has a separate workflow.
+    env:
+      RUKO_WITH_KOKORO: '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
