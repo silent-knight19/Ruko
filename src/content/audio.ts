@@ -1,5 +1,3 @@
-/// <reference types="vite/client" />
-import { CLIP_IDS } from './contracts';
 import type { ClipId } from './contracts';
 
 // Phase 0 §8.2, exact approved spoken copy. No user transcript in audio.
@@ -20,8 +18,9 @@ export const AUDIO_COPY = {
   "route_device": "स्क्रीन शेयर बंद करें। अगर फोन किसी और के नियंत्रण में है, इंटरनेट बंद करें और किसी भरोसेमंद दूसरे फोन से मदद लें।",
   "route_unknown": "अपने बैंक या किसी भरोसेमंद व्यक्ति से तुरंत पता करें। आर्थिक धोखाधड़ी का शक हो तो 1930 पर कॉल करें।"
 } as const satisfies Record<ClipId,string>;
-const files = import.meta.glob<string>('../../assets/audio/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
-export const audioAssetsReady = CLIP_IDS.every(id => Boolean(files[`../../assets/audio/${id}.mp3`]));
-export function clipSource(id:ClipId):string|undefined {
-  return audioAssetsReady ? files[`../../assets/audio/${id}.mp3`] : undefined;
-}
+
+// Pronunciation-only changes; display and safety meaning remain unchanged.
+// Full stops and commas survive Hindi phonemization, and the helpline is
+// deliberately spoken digit by digit rather than as a year.
+const say=(text:string)=>text.replaceAll('OTP','ओ टी पी').replaceAll('UPI','यू पी आई').replaceAll('PIN','पिन').replaceAll('1930','एक, नौ, तीन, शून्य').replaceAll('।','.').trim();
+export const SPOKEN_COPY=Object.fromEntries(Object.entries(AUDIO_COPY).map(([id,text])=>[id,say(text)])) as Readonly<Record<ClipId,string>>;

@@ -10,10 +10,10 @@ describe('P3-TTS-01 bounded Kokoro foundation',()=>{
     expect(KOKORO_ASSETS.map(a=>a.path)).toEqual(['onnx/model_quantized.onnx','voices/hf_alpha.bin','voices/hf_beta.bin']);
     for(const a of KOKORO_ASSETS)expect(a.sha256).toMatch(/^[a-f0-9]{64}$/);
   });
-  it('accepts only reviewed nonurgent IDs and bounded operation ownership',()=>{
+  it('accepts only all reviewed safety IDs and bounded operation ownership',()=>{
     expect(parseKokoroRequest(req)).toEqual(req);
     for(const clip of CLIP_IDS){
-      expect(Boolean(parseKokoroRequest({...req,clip}))).toBe(!clip.startsWith('route_')&&clip!=='stop_first');
+      expect(Boolean(parseKokoroRequest({...req,clip}))).toBe(true);
     }
     for(const value of [null,[],{}, {...req,clip:'raw transcript'}, {...req,clip:'https://example.test'},
       {...req,text:'private'}, {...req,sessionId:0},{...req,revision:-1},{...req,generation:Infinity},
@@ -25,7 +25,7 @@ describe('P3-TTS-01 bounded Kokoro foundation',()=>{
     const result=buildKokoroInputs([5,9],table);
     expect([...result.inputIds]).toEqual([0n,5n,9n,0n]);
     expect(result.inputShape).toEqual([1,4]);expect(result.styleShape).toEqual([1,256]);
-    expect(result.style[0]).toBe(0.75);expect([...result.speed]).toEqual([1]);
+    expect(result.style[0]).toBe(0.75);expect(result.speed[0]).toBeCloseTo(0.95);
   });
   it('rejects empty, sparse, oversized and malformed tokens or style tables',()=>{
     const table=new ArrayBuffer(4*256*4);

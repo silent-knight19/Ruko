@@ -1,0 +1,75 @@
+import { describe,expect,it,vi } from 'vitest';
+import { KokoroPlayback } from '../src/audio/kokoro-playback';
+import type { WorkerPort } from '../src/audio/kokoro-playback';
+import type { MediaPort,AudioStatus } from '../src/audio/controller';
+import { parseTokenManifest } from '../src/audio/kokoro-runtime';
+import { KOKORO_REVISION } from '../src/audio/kokoro-assets';
+import { SPOKEN_COPY,AUDIO_COPY } from '../src/content/audio';
+import { encodeKokoroWav } from '../src/audio/kokoro-contract';
+import { CLIP_IDS } from '../src/content/contracts';
+class FakeMedia extends EventTarget{
+  src='';currentSrc='';currentTime=0;ended=false;error:MediaError|null=null;plays:string[]=[];
+  pause(){}load(){this.currentSrc=this.src;this.ended=false;}removeAttribute(){this.src='';}
+  play(){this.plays.push(this.src);return Promise.resolve();}
+  finish(){this.ended=true;this.dispatchEvent(new Event('ended'));}
+}
+class FakeWorker{
+  onmessage:WorkerPort['onmessage']=null;onerror:WorkerPort['onerror']=null;onmessageerror:WorkerPort['onmessageerror']=null;
+  requests:unknown[]=[];terminated=false;
+  postMessage(value:unknown){this.requests.push(value);}
+  terminate(){this.terminated=true;}
+  respond(value:unknown){const callback=this.onmessage as ((event:MessageEvent)=>void)|null;callback?.(new MessageEvent('message',{data:value}));}
+}
+const token={sessionId:1,revision:4,generation:7};
+function setup(){
+  const media=new FakeMedia(),statuses:AudioStatus[]=[],workers:FakeWorker[]=[],revoked:string[]=[];let n=0,allowed=true;
+  const c=new KokoroPlayback(media as MediaPort,v=>statuses.push(v),()=>{const w=new FakeWorker();workers.push(w);return w as unknown as WorkerPort;},{createObjectURL:()=> 'blob:local-'+(++n),revokeObjectURL:u=>revoked.push(u)});
+  return {media,statuses,workers,revoked,c,gate:()=>allowed,block:()=>{allowed=false;}};
+}
+const wav=()=>encodeKokoroWav(new Float32Array([.1,-.1,.2]));
+const manifest=()=>({version:1,revision:KOKORO_REVISION,voice:'hf_alpha',clips:Object.fromEntries(CLIP_IDS.map(id=>[id,{text:SPOKEN_COPY[id],tokens:[1,2]}]))});
+describe('runtime-only Kokoro speech',()=>{
+  it('preserves exact display text while speaking Hindi acronyms, pauses and helpline digits',()=>{
+    expect(AUDIO_COPY.route_loss).toContain('1930');
+    expect(SPOKEN_COPY.route_loss).toContain('एक, नौ, तीन, शून्य');
+    expect(SPOKEN_COPY.stop_first).toContain('ओ टी पी या पिन');
+    expect(SPOKEN_COPY.play_payment).toContain('यू पी आई पिन');
+    for(const id of CLIP_IDS){expect(SPOKEN_COPY[id]).toMatch(/\.$/);expect(SPOKEN_COPY[id]).not.toMatch(/1930|OTP|UPI|PIN|।/);}
+    expect(SPOKEN_COPY.route_device).toContain('है, इंटरनेट');
+  });
+  it('accepts exactly the compiled text and bounded token rows for all 15 IDs',()=>{
+    const m=manifest();expect(parseTokenManifest(m)).not.toBeNull();
+    expect(parseTokenManifest({...m,voice:'arbitrary'})).toBeNull();
+    expect(parseTokenManifest({...m,revision:'wrong'})).toBeNull();
+    expect(parseTokenManifest({...m,clips:{...m.clips,stop_first:{text:'raw transcript',tokens:[1]}}})).toBeNull();
+    expect(parseTokenManifest({...m,clips:{...m.clips,stop_first:{text:SPOKEN_COPY.stop_first,tokens:[0]}}})).toBeNull();
+  });
+  it('sends only approved ID and ownership, speaks an ordered queue and revokes each WAV',async()=>{
+    const s=setup();s.c.start(['route_device','route_loss','route_loss'],s.gate,token);
+    const w=s.workers[0]!;expect(w.requests).toEqual([{...token,clip:'route_device'}]);expect(s.media.plays).toEqual([]);
+    w.respond({ok:true,request:w.requests[0],wav:wav()});await Promise.resolve();
+    expect(s.media.plays).toEqual(['blob:local-1']);expect(s.statuses.at(-1)).toBe('playing');
+    s.media.finish();expect(s.revoked).toEqual(['blob:local-1']);expect(w.requests).toHaveLength(2);
+    w.respond({ok:true,request:w.requests[1],wav:wav()});await Promise.resolve();
+    s.media.finish();expect(s.revoked).toEqual(['blob:local-1','blob:local-2']);expect(w.terminated).toBe(true);expect(s.statuses.at(-1)).toBe('idle');
+  });
+  it('does not load a model before the call gate and drops cancelled or superseded worker responses',()=>{
+    const s=setup();s.block();s.c.start(['stop_first'],s.gate,token);expect(s.workers).toHaveLength(0);
+    const x=setup();x.c.start(['stop_first'],x.gate,token);
+    const old=x.workers[0]!;x.c.start(['route_loss'],x.gate,{...token,generation:8});
+    old.respond({ok:true,request:old.requests[0],wav:wav()});expect(old.terminated).toBe(true);expect(x.media.plays).toEqual([]);
+    x.c.stop();x.workers[1]!.respond({ok:true,request:x.workers[1]!.requests[0],wav:wav()});expect(x.media.plays).toEqual([]);
+  });
+  it('fails closed on incorrect request, malformed WAV or bounded timeout',()=>{
+    vi.useFakeTimers();
+    try{
+      const s=setup();s.c.start(['stop_first'],s.gate,token);const w=s.workers[0]!;
+      w.respond({ok:true,request:{...token,clip:'route_loss'},wav:wav()});
+      expect(s.statuses.at(-1)).toBe('failed');expect(w.terminated).toBe(true);
+      s.c.start(['stop_first'],s.gate,token);const x=s.workers[1]!;
+      x.respond({ok:true,request:x.requests[0],wav:new ArrayBuffer(50)});expect(s.statuses.at(-1)).toBe('failed');
+      s.c.start(['stop_first'],s.gate,token);vi.advanceTimersByTime(8000);expect(s.statuses.at(-1)).toBe('failed');expect(s.workers[2]!.terminated).toBe(true);
+      expect(s.media.plays).toEqual([]);
+    }finally{vi.useRealTimers();}
+  });
+});

@@ -10,8 +10,9 @@ import { DISCLAIMER, PRIVACY, SCENARIOS } from '../content/hindi';
 import { Baseline, Prevention, Reporting, Questions, Urgent, Verdict } from './Guidance';
 import { FamilyPreview, GeneralReporting } from './Handoffs';
 import type { CallStatus } from '../domain/types';
-import { AUDIO_COPY, audioAssetsReady, clipSource } from '../content/audio';
-import { AudioController } from '../audio/controller';
+import { AUDIO_COPY } from '../content/audio';
+import { kokoroAssetsReady } from '../audio/availability';
+import { KokoroPlayback } from '../audio/kokoro-playback';
 import type { AudioStatus } from '../audio/controller';
 import type { ClipId } from '../content/contracts';
 import { Icon, VoiceBars } from './Visuals';
@@ -47,7 +48,7 @@ export function App() {
   const [voiceSeconds,setVoiceSeconds]=useState(30);
   const [canContinue,setCanContinue]=useState(false);
   const [audioStatus,setAudioStatus]=useState<AudioStatus>('idle');
-  const audioRef=useRef<AudioController|null>(null);
+  const audioRef=useRef<KokoroPlayback|null>(null);
   const captureRef=useRef<SpeechCapture|null>(null);
   const captureToken=useRef<OperationToken|null>(null);
   const stateRef=useRef<IncidentState>(state);
@@ -74,8 +75,8 @@ export function App() {
     if(next.playbackGeneration!==current.playbackGeneration){
       const plan=incidentAudioPlan(next);
       const token=playbackToken(next);
-      if(audioAssetsReady&&plan.length>0&&document.visibilityState==='visible'){
-        audioRef.current?.start(plan,()=>document.visibilityState==='visible'&&isCurrentPlayback(stateRef.current,token));
+      if(kokoroAssetsReady&&plan.length>0&&document.visibilityState==='visible'){
+        audioRef.current?.start(plan,()=>document.visibilityState==='visible'&&isCurrentPlayback(stateRef.current,token),token);
       }else audioRef.current?.stop();
     }
     dispatch(event);
@@ -89,7 +90,7 @@ export function App() {
   const isResult=state.screen==='review-result'||state.screen==='action'||state.screen==='clarification';
   const isExample=state.description?.source==='scenario';
   const audioPreview=incidentAudioPlan({...state,callStatus:'inactive',visible:true,recognition:'idle',audioIntent:{kind:'playlist',origin:'explicit'}});
-  const audioAllowed=audioAssetsReady&&state.callStatus==='inactive'&&state.visible&&state.recognition==='idle'&&audioPreview.length>0;
+  const audioAllowed=kokoroAssetsReady&&state.callStatus==='inactive'&&state.visible&&state.recognition==='idle'&&audioPreview.length>0;
   const audioBusy=audioStatus==='loading'||audioStatus==='playing';
   const currentView=view==='questions'&&!isResult?'case':view;
   const onCase=currentView==='case';
@@ -113,7 +114,7 @@ export function App() {
     const ownedContext=contextOwner.current;
     const media=new Audio();
     media.preload='none';
-    audioRef.current=new AudioController(media,clipSource,setAudioStatus);
+    audioRef.current=new KokoroPlayback(media,setAudioStatus,()=>new Worker(new URL('../audio/kokoro.worker.ts',import.meta.url),{type:'module'}));
     const factory=browserRecognitionFactory(window);
     // The adapter owns a single browser recognition instance at a time.
     // No getUserMedia, recording, uploads or third-party API is added.
@@ -380,14 +381,14 @@ export function App() {
     </div>}
     {!entryView&&(showAudio?<div className="context-gate">{callGate}</div>:
       <details className="context-gate optional-gate"><summary>कॉल की स्थिति बदलें · {state.callStatus==='inactive'?'कॉल बंद':state.callStatus==='active'?'कॉल चालू':'पता नहीं'}</summary>{callGate}</details>)}
-    {showAudio&&<section className="panel audio-panel compact-audio" aria-label="रिकॉर्ड की गई हिंदी सलाह"><p className="section-kicker"><Icon name="sound"/> आवाज़ में सलाह</p>
+    {showAudio&&<section className="panel audio-panel compact-audio" aria-label="Kokoro की हिंदी सलाह"><p className="section-kicker"><Icon name="sound"/> आवाज़ में सलाह</p>
       <button type="button" className="primary" disabled={!audioAllowed} aria-describedby="audio-status"
-        onClick={()=>send({type:'replay'})}><Icon name="sound"/>{audioAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
+        onClick={()=>send({type:'replay'})}><Icon name="sound"/>{kokoroAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
       {audioBusy&&<button type="button" className="secondary" onClick={()=>send({type:'stop-audio'})}>सलाह बंद करें</button>}
-      <p id="audio-status" role="status">{!audioAssetsReady?'रिकॉर्ड की गई हिंदी सलाह अभी उपलब्ध नहीं है। ऊपर लिखी सलाह पढ़ें।':
+      <p id="audio-status" role="status">{!kokoroAssetsReady?'स्थानीय Kokoro मॉडल अभी तैयार नहीं है। ऊपर लिखी सलाह पढ़ें।':
         !audioAllowed?'कॉल काटकर पुष्टि करें और माइक बंद होने पर सलाह सुनें।':
         audioStatus==='failed'?'आवाज़ नहीं चल सकी। फिर सुनिए या लिखी सलाह पढ़ें।':
-        audioBusy?'रिकॉर्ड की गई सलाह चल रही है।':'आप लिखी सलाह भी पढ़ सकते हैं।'}</p>
+        audioStatus==='loading'?'हिंदी आवाज़ तैयार हो रही है।':audioStatus==='playing'?'हिंदी सलाह चल रही है।':'आप लिखी सलाह भी पढ़ सकते हैं।'}</p>
       {audioPreview.length>0&&<details><summary>सलाह के शब्द पढ़ें</summary>
         {audioPreview.map(clip=><p key={clip}>{AUDIO_COPY[clip]}</p>)}</details>}
       {guidance.harm.modules.length>0&&audioPreview.map(clip=><button type="button" className="secondary" key={clip}

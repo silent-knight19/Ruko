@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from '../src/ui/App';
-import { audioAssetsReady } from '../src/content/audio';
+import { kokoroAssetsReady } from '../src/audio/availability';
 
 describe('typed journey shell',()=>{
   const markup=renderToStaticMarkup(<App/>);
@@ -16,9 +16,9 @@ describe('typed journey shell',()=>{
     expect(markup).toContain('1930');
     expect(markup).toContain('आवाज़ बंद है');
   });
-  it('honestly discloses browser speech service and pending recorded audio with typing fallback',()=>{
+  it('honestly discloses browser speech service and local Kokoro availability with typing fallback',()=>{
     expect(markup).toContain('ब्राउज़र आवाज़ पहचान के लिए इंटरनेट सेवा');
-    expect(markup).toContain(audioAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)');
+    expect(markup).toContain(kokoroAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)');
     expect(markup).toContain('लिखकर बताइए');
     expect(markup).toContain('उदाहरण / स्थिति चुनें');
     expect(markup).toContain('disabled=""');
