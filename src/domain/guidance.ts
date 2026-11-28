@@ -31,6 +31,7 @@ export interface Guidance {
   readonly actions: readonly ActionId[];
   readonly primaryPlaybook: Playbook | null;
   readonly secondaryPlaybooks: readonly Playbook[];
+  readonly linkAdvice: boolean;
   readonly reporting: 'eligible' | 'conditional' | 'ineligible' | 'not-applicable';
   readonly offerExposureQuestion: boolean;
   readonly playlist: readonly ClipId[];
@@ -184,6 +185,7 @@ export function deriveGuidance(input: GuidanceInput): Guidance {
   }
   const replayableClips = harm.modules.length > 0 ? playlist :
     [...new Set<ClipId>(['stop_first', ...playlist, ...secondaryPlaybooks.map(p => PLAYBOOK_CLIP[p])])];
-  return { harm, actions: [...actions], primaryPlaybook, secondaryPlaybooks, reporting,
+  const linkAdvice=harm.modules.length===0&&input.analysis?.evidence.some(e=>e.indicator==='suspicious-link')===true;
+  return { harm, actions: [...actions], primaryPlaybook, secondaryPlaybooks, linkAdvice, reporting,
     offerExposureQuestion, playlist, replayableClips };
 }

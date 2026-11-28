@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch } from 'react';
-import { ACTION_COPY, ANSWER, EXPOSURE_QUESTION, HARM_QUESTION, HEADLINE, INDICATOR, PLAYBOOK_COPY, RISK_QUESTION, VERDICT } from '../content/hindi';
+import { ACTION_COPY, ANSWER, EXPOSURE_QUESTION, HARM_QUESTION, HEADLINE, INDICATOR, LINK_ADVICE, PLAYBOOK_COPY, RISK_QUESTION, VERDICT } from '../content/hindi';
 import { BASELINE_ACTIONS } from '../content/contracts';
 import type { ActionId } from '../content/contracts';
 import type { Guidance } from '../domain/guidance';
@@ -97,7 +97,8 @@ export function Prevention({guidance}:{guidance:Guidance}) {
   return <>
     <section className="panel prevention-panel" aria-labelledby="steps-title"><h2 id="steps-title">पहले सुरक्षित कदम उठाइए</h2>
       <Baseline/>
-      <p data-tailored>{PLAYBOOK_COPY[guidance.primaryPlaybook??'GENERIC']}</p>
+      <p data-tailored>{guidance.linkAdvice&&(!guidance.primaryPlaybook||guidance.primaryPlaybook==='GENERIC')?LINK_ADVICE:PLAYBOOK_COPY[guidance.primaryPlaybook??'GENERIC']}</p>
+      {guidance.linkAdvice&&guidance.primaryPlaybook&&guidance.primaryPlaybook!=='GENERIC'&&<p data-link-advice>{LINK_ADVICE}</p>}
       {guidance.secondaryPlaybooks.length>0&&<details><summary>और सुझाव देखें</summary><ul>
         {guidance.secondaryPlaybooks.map(p=><li key={p}>{PLAYBOOK_COPY[p]}</li>)}
       </ul></details>}

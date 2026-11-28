@@ -3,6 +3,10 @@ import type { TextSpan } from './types';
 
 export interface Clause { readonly text: string; readonly span: TextSpan }
 const substitutions: readonly [RegExp,string][] = [
+  [/व्हाट्स[\s-]*(?:ऐप|एप|अप)|वाट्स[\s-]*(?:ऐप|एप|अप)|वॉट्सऐप|वॉट्सएप/gu,'whatsapp'],
+  [/लिंक|लिन्क/gu,'link'],[/क्लिक/gu,'click'],[/खोलने|खोलना|खोलो|खोलिए/gu,'open'],
+  [/\b(?:kholne|kholna|kholo|kholiye)\b/gu,'open'],[/\b(?:click karne|click karo|click karna)\b/gu,'click'],
+  [/स्कैमर/gu,'scammer'],[/कॉल करने वाले|कॉल करने वाला|कॉलर/gu,'caller'],
   [/ओ[\s-]*टी[\s-]*पी/gu,'otp'],[/सी\s*वी\s*वी|सीवीवी/gu,'cvv'],[/के\s*वाई\s*सी|केवाईसी/gu,'kyc'],
   [/सी\s*बी\s*आई|सीबीआई/gu,'cbi'],[/यू\s*पी\s*आई|यूपीआई/gu,'upi'],[/पिन/gu,'pin'],
   [/डिजिटल अरेस्ट/gu,'digital arrest'],[/वीडियो कॉल/gu,'video call'],[/स्क्रीन शेयर/gu,'screen share'],
