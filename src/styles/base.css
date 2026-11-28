@@ -290,3 +290,17 @@ button.dialog-close { width:48px; min-width:48px; min-height:48px; font-size:1.5
 .voice-dialog .privacy-callout { margin-bottom:14px; }
 .voice-dialog .dialog-emergency { color:#762124; border-color:#d49b9b;background:#fff0ed; }
 @media(max-width:400px){.voice-dialog{border-radius:16px;} .voice-dialog-header h2{font-size:1.25rem;}}
+
+/* Summary-first assessment; fixed ordinal warning score, never a probability dial. */
+.score-card{margin-block:1rem;padding:1rem;border:1px solid #c7d5cc;border-radius:16px;background:#fff;color:#183b31}
+.score-card .section-kicker{margin:0 0 .25rem}
+.score-number{font-size:2rem;font-weight:750;line-height:1.15;margin:.25rem 0 .7rem;overflow-wrap:anywhere}
+.score-number span{font-size:1.1rem;font-weight:600}
+.score-track{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-bottom:.75rem}
+.score-track span{height:10px;background:#e2e8e4;border-radius:4px}
+.very_likely_scam .score-track .filled{background:#992b2d}
+.possibly_scam .score-track .filled{background:#9a5300}
+.assessment-breakdown details{margin-top:.75rem}
+.report-topic,.analysis-signals li{padding:.75rem 0;border-bottom:1px solid #dbe5de}
+.analysis-signals{list-style:none;padding:0;margin:0}
+.evidence-quote{border-left:3px solid #809b8d;padding-left:.65rem;color:#304a40;overflow-wrap:anywhere}

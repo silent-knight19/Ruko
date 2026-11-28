@@ -7,7 +7,7 @@ import { SpeechCapture, browserRecognitionFactory, speechAvailability } from '..
 import type { SpeechEnd } from '../voice/speech';
 import type { IncidentEvent, IncidentState, OperationToken } from '../app/incident';
 import { DISCLAIMER, PRIVACY, SCENARIOS } from '../content/hindi';
-import { Baseline, Prevention, Reporting, Questions, Urgent, Verdict } from './Guidance';
+import { AssessmentBreakdown,Baseline, Prevention, Reporting, Questions, Urgent, Verdict } from './Guidance';
 import { FamilyPreview, GeneralReporting } from './Handoffs';
 import { AUDIO_COPY } from '../content/audio';
 import { kokoroAssetsReady } from '../audio/availability';
@@ -421,6 +421,7 @@ export function App() {
     </div>}
     {!guidance.harm.modules.length&&!(onCase&&isResult&&state.description)&&!entryView&&audioControls}
     {onCase&&isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
+    {onCase&&isResult&&state.description&&<AssessmentBreakdown state={state}/>}
     {floatingJourney&&onCase&&isResult&&!matchedGuide&&canUseContext(state)&&<ContextAssist liveOnly key={'live:'+state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
     {onCase&&isResult&&<div className="next-steps">
       <button type="button" data-result-view="questions" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>

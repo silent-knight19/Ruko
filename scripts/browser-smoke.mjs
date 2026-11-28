@@ -681,6 +681,9 @@ try{
   const displayed=await evaluate('Array.from(document.querySelectorAll("[data-ai-preview] li")).map(e=>e.textContent)');
   await clickSelector('[data-ai-choice="groq,gemini"]');await clickSelector('[data-ai-send]');
   await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="proposal"','Grounded AI question missing');
+  await expectPage('Boolean(document.querySelector("[data-ai-detailed-report] .analysis-signals li"))','Grounded AI report missing');
+  assert.equal(await evaluate('document.querySelector("[data-warning-score]").dataset.warningScore'),'insufficient','Unconfirmed AI result changed score');
+  await expectPage('Boolean(document.querySelector("[data-assessment-detail]"))','Detailed assessment missing');
   const approved=await evaluate('window.__aiRequests[0]');
   assert.deepEqual(approved.clauses.map(c=>c.text),displayed);
   assert.deepEqual(approved.providerOrder,['groq','gemini']);
@@ -688,6 +691,8 @@ try{
   assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
   await clickSelector('[data-ai-answer=yes]');
   await expectPage('document.querySelector("[data-verdict]").dataset.verdict==="POSSIBLY_SCAM"&&Boolean(document.querySelector("[data-context-confirmed]"))','Confirmed context did not update verdict');
+  assert.equal(await evaluate('document.querySelector("[data-warning-score]").dataset.warningScore'),'6','Confirmed context score not updated');
+  await assertLayout(320);
   assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
   await reset();await describe('Someone sent a link');
   await clickSelector('[data-ai-open]');

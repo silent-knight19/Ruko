@@ -50,7 +50,7 @@ describe('guided journey shell',()=>{
   });
 });
 
-import { Verdict } from '../src/ui/Guidance';
+import { Verdict,AssessmentBreakdown } from '../src/ui/Guidance';
 import { initialIncident,incidentReducer,revisionToken } from '../src/app/incident';
 import { sanitize } from '../src/domain/sanitize';
 import { analyze } from '../src/domain/analyze';
@@ -63,4 +63,22 @@ it('confirmed AI link never contradicts itself with a no-signal message',()=>{
   const markup=renderToStaticMarkup(<Verdict state={s}/>);
   expect(markup).toContain('data-context-confirmed');expect(markup).not.toContain('सुरक्षित होने की पुष्टि नहीं हुई है।');
   expect(markup).toContain('यह धोखा हो सकता है।');
+});
+
+it('renders warning index and detailed explanation from the same incident without a new provider call',()=>{
+  let s=incidentReducer(initialIncident(),{type:'set-call-status',status:'inactive'});
+  const sanitized=sanitize('Caller asked for my bank OTP');
+  s=incidentReducer(s,{type:'describe',token:revisionToken(s),source:'typed',sanitized,analysis:analyze(sanitized)!});
+  const report=renderToStaticMarkup(<><Verdict state={s}/><AssessmentBreakdown state={s}/></>);
+  expect(report).toContain('data-warning-score="9"');
+  expect(report).toContain('data-assessment-detail');
+  expect(report).toContain('बैंक की गोपनीय जानकारी की माँग');
+  expect(report).toContain('प्रतिशत संभावना');
+  expect(report.indexOf('data-warning-score')).toBeLessThan(report.indexOf('data-assessment-detail'));
+});
+it('withholds a score on insufficient evidence and never claims the incident is safe',()=>{
+  const sanitized=sanitize('Someone sent a link');
+  let s=incidentReducer(initialIncident(),{type:'set-call-status',status:'inactive'});
+  s=incidentReducer(s,{type:'describe',token:revisionToken(s),source:'typed',sanitized,analysis:analyze(sanitized)!});
+  expect(renderToStaticMarkup(<Verdict state={s}/>)).toContain('data-warning-score="insufficient"');
 });
