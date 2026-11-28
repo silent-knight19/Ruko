@@ -7,6 +7,7 @@ import type { ActionId } from '../content/contracts';
 import type { Guidance } from '../domain/guidance';
 import type { ReportingEligibility } from '../domain/types';
 import type { IncidentEvent } from '../app/incident';
+import { Icon } from './Visuals';
 
 const LINK_LABEL:Record<Destination,string>={
   call:'1930 पर कॉल खोलें', ncrp:'सरकारी साइबर अपराध पोर्टल खोलें',
@@ -15,7 +16,7 @@ const LINK_LABEL:Record<Destination,string>={
 };
 function OfficialLink({destination}:{destination:Destination}){
   return <a className="handoff-link" data-handoff={destination} href={HANDOFF[destination]}
-    target={destination==='call'?undefined:'_blank'} rel={destination==='call'?undefined:'noopener noreferrer'}>{LINK_LABEL[destination]}</a>;
+    target={destination==='call'?undefined:'_blank'} rel={destination==='call'?undefined:'noopener noreferrer'}><Icon name={destination==='call'?'phone':destination==='family'?'family':'arrow'}/>{LINK_LABEL[destination]}</a>;
 }
 const COPY_LABEL:Record<CopyId,string>={number:'1930 कॉपी करें',script:'बात का नमूना कॉपी करें',family:'संदेश कॉपी करें'};
 function CopyButton({id}:{id:CopyId}){
@@ -52,7 +53,7 @@ export function ActionList({ids}:{ids:readonly ActionId[]}){
   </li>)}</ul>;
 }
 export function FamilyPreview({trustedDevice=false,example=false}:{trustedDevice?:boolean;example?:boolean}){
-  return <details className="panel"><summary>परिवार को बताइए</summary><p data-family-preview>{FAMILY_MESSAGE}</p>
+  return <details className="panel support-panel"><summary><Icon name="family"/>परिवार को बताइए</summary><p data-family-preview>{FAMILY_MESSAGE}</p>
     {example&&<p>यह काल्पनिक उदाहरण है। इसे असली मामला समझकर न भेजें।</p>}
     {trustedDevice&&<p>अगर फोन पर किसी और का नियंत्रण है, भरोसेमंद दूसरे फोन से मदद लें।</p>}
     <p>WhatsApp में आप खुद भरोसेमंद व्यक्ति चुनें और चाहें तो संदेश भेजें। Ruko अपने आप कोई संदेश नहीं भेजता।</p>
@@ -60,7 +61,7 @@ export function FamilyPreview({trustedDevice=false,example=false}:{trustedDevice
   </details>;
 }
 export function GeneralReporting(){
-  return <details className="panel"><summary>रिपोर्ट करने की सामान्य जानकारी</summary>
+  return <details className="panel support-panel"><summary><Icon name="info"/>रिपोर्ट करने की सामान्य जानकारी</summary>
     <p>यह सामान्य जानकारी है, किसी खास कॉल को धोखा बताने का फैसला नहीं। आर्थिक धोखाधड़ी का शक हो तो 1930 और अपने बैंक से तुरंत संपर्क करें।</p>
     <PhoneHandoff/><PortalHandoff/>
   </details>;
@@ -72,7 +73,7 @@ const ELIGIBILITY_FIELDS=[
 ] as const;
 export function ReportingEligibilityPanel({guidance,eligibility,dispatch}:{guidance:Guidance;eligibility:ReportingEligibility;dispatch:Dispatch<IncidentEvent>}){
   if(guidance.reporting==='not-applicable')return null;
-  return <section className="panel" data-reporting={guidance.reporting} aria-labelledby="reporting-title">
+  return <section className="panel reporting-panel" data-reporting={guidance.reporting} aria-labelledby="reporting-title">
     <h2 id="reporting-title">चक्षु के लिए जरूरी जानकारी</h2>
     <p>ये जवाब वैकल्पिक हैं। कोई नंबर, हेडर या तारीख यहाँ न लिखें। पैसे या जानकारी का नुकसान हुआ हो तो ऊपर की मदद लें।</p>
     {ELIGIBILITY_FIELDS.map(({field,question,yes,no})=><fieldset key={field} data-report-field={field}><legend>{question}</legend>

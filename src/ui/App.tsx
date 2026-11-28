@@ -14,6 +14,7 @@ import { AUDIO_COPY, audioAssetsReady, clipSource } from '../content/audio';
 import { AudioController } from '../audio/controller';
 import type { AudioStatus } from '../audio/controller';
 import type { ClipId } from '../content/contracts';
+import { Icon, VoiceBars } from './Visuals';
 
 const URGENT_AUDIO_LABEL: Partial<Record<ClipId,string>>={
   route_device:'फोन की सुरक्षा', route_loss:'पैसों की मदद', route_exposure:'बैंक की जानकारी की सुरक्षा',
@@ -223,41 +224,58 @@ export function App() {
     }} onContextMenuCapture={event=>{
       if(event.target instanceof Element&&event.target.closest('a[data-handoff]'))send({type:'external-handoff'});
     }}>
-    <header className="brand"><p className="eyebrow">सावधानी पहले</p><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">(Ruko)</span></h1>
-      <p>कॉल या मैसेज में क्या कहा गया, बताइए।</p></header>
+    <header className="brand">
+      <div className="brand-identity"><span className="brand-mark"><Icon name="shield"/></span>
+        <div><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">Ruko</span></h1><p className="brand-subtitle">सावधानी पहले</p></div>
+      </div>
+      <div className="brand-language"><VoiceBars/><span>हिंदी में मदद</span></div>
+      <p className="brand-instruction">कॉल या मैसेज में क्या कहा गया, बताइए।</p>
+    </header>
     <button type="button" className="emergency primary" onClick={()=>{
       if(isExample)reset();
       send({type:'emergency'});setNotice('');setDraft(emptyDraft());setExamples(false);setEditingExample(false);
     }}>
-      पैसे भेज दिए या खाते से कटे?
+      <Icon name="alert"/>पैसे भेज दिए या खाते से कटे?<Icon name="arrow"/>
     </button>
     {(isResult||state.screen==='listening')&&<h2 className="screen-title" tabIndex={-1} ref={screenTitle}>{state.screen==='listening'?'आप बोल रहे हैं':guidance.harm.modules.length?'अभी जरूरी मदद':'आपका आकलन'}</h2>}
     <Urgent guidance={guidance} example={isExample}/>
     {isResult&&isExample&&<p className="panel" data-example>यह एक काल्पनिक उदाहरण है, आपका असली मामला नहीं।</p>}
     {isResult&&state.description&&<Verdict state={state}/>}
-    {!isResult&&!guidance.harm.modules.length&&<section className="panel"><h2>पहले सुरक्षित कदम उठाइए</h2><Baseline/></section>}
-    <fieldset className="panel gate" ref={gate} tabIndex={-1} aria-describedby="gate-help">
+    <div className={'workspace'+(!isResult&&!guidance.harm.modules.length?' workspace-split':'')}>
+      {!isResult&&!guidance.harm.modules.length&&<section className="panel home-safety">
+        <div className="safety-intro"><p className="section-kicker"><Icon name="shield"/> आपकी सुरक्षा</p>
+          <h2>संदेह है?<br/>पहले रुकिए।</h2><p>घबराएँ नहीं। कोई भी कदम उठाने से पहले इन तीन बातों का ध्यान रखें।</p>
+        </div>
+        <h3>पहले सुरक्षित कदम उठाइए</h3><Baseline/>
+        <div className="safety-note"><Icon name="lock"/><p>कोई लॉगिन नहीं। असली बैंक कोड न बताएं।</p></div>
+      </section>}
+      <div className="interaction">
+    <fieldset className="panel gate" data-call-status={state.callStatus} ref={gate} tabIndex={-1} aria-describedby="gate-help">
       <legend>क्या संदिग्ध कॉल अभी चालू है?</legend>
       <div className="choices">{CALL_OPTIONS.map(([status,label])=><button type="button" key={status} aria-pressed={state.callStatus===status}
         onClick={()=>{send({type:'set-call-status',status});setNotice('');}}>{label}</button>)}</div>
       <p id="gate-help">अगर कॉल चालू है, पहले काटिए। अगर सिर्फ मैसेज आया है, ‘नहीं / कॉल काट दी’ चुनें।</p>
-      {state.callStatus!=='inactive'&&<p className="warning">आवाज़ बंद है। लिखकर मदद ले सकते हैं।</p>}
+      {state.callStatus!=='inactive'?<p className="warning gate-state"><Icon name="lock"/>आवाज़ बंद है। लिखकर मदद ले सकते हैं।</p>:<p className="gate-state ready"><Icon name="check"/>बोलने या सलाह सुनने के लिए बटन दबाएँ।</p>}
     </fieldset>
     <p role="status" className="status" aria-live="polite">{notice}</p>
-    {!isResult&&<section className="panel" aria-label="विवरण देने के तरीके">
-      {state.screen!=='listening'&&<button type="button" className="primary mic" aria-describedby="voice-status" onClick={()=>mic()}>बोलिए</button>}
-      <p id="voice-status">{state.screen==='listening'?'सुन रहे हैं। आप जब चाहें रोक सकते हैं।':
+    {!isResult&&<section className="panel voice-panel" aria-label="विवरण देने के तरीके">
+      <p className="section-kicker"><Icon name="mic"/> अपने शब्दों में</p>
+      {state.screen!=='listening'&&<><h2>{state.screen==='input'?'आपका विवरण':'क्या हुआ था?'}</h2>
+        <button type="button" className="primary mic" aria-describedby="voice-status" onClick={()=>mic()}><Icon name="mic"/>बोलिए<VoiceBars/></button></>}
+      <p id="voice-status" className="voice-status">{state.screen==='listening'?'सुन रहे हैं। आप जब चाहें रोक सकते हैं।':
         'ब्राउज़र आवाज़ पहचान के लिए इंटरनेट सेवा उपयोग कर सकता है। माइक उपलब्ध न हो तो लिखें या उदाहरण चुनें।'}</p>
-      <p>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें। आवाज़ पहचानने के लिए आपका ब्राउज़र इसे ऑनलाइन सेवा को भेज सकता है।</p>
+      <p className="privacy-callout"><Icon name="lock"/>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें। आवाज़ पहचानने के लिए आपका ब्राउज़र इसे ऑनलाइन सेवा को भेज सकता है।</p>
       {state.screen==='listening'&&<div className="capture-panel">
+        <div className="capture-meter"><span className="capture-orb"><Icon name="mic"/></span><VoiceBars listening={state.recognition==='listening'}/></div>
+        <p className="capture-status">सुनने की स्थिति: {state.recognition==='stopping'?'रुक रहा है':'सुन रहे हैं'}</p>
         <p data-voice-timer>बाकी समय: {voiceSeconds} सेकंड (कुल सीमा 30 सेकंड)</p>
-        <p>सुनने की स्थिति: {state.recognition==='stopping'?'रुक रहा है':'सुन रहे हैं'}</p>
+        <progress className="voice-progress" aria-label="बोलने का बाकी समय" max={30} value={Math.max(0,Math.min(30,voiceSeconds))}/>
         <p className="transcript" data-voice-interim aria-live="off">{voicePreview.text||'आपकी आवाज़ के शब्द यहाँ दिखेंगे।'}</p>
         <p>यह अभी जाँचा हुआ अंतिम विवरण नहीं है। गोपनीय संख्या छिपाने की कोशिश की जाती है।</p>
         <button type="button" className="primary" disabled={state.recognition==='stopping'} onClick={stopMic}>बात पूरी हुई</button>
         <button type="button" className="secondary" onClick={cancelMic}>रद्द करें</button>
       </div>}
-      {state.screen!=='input'&&state.screen!=='listening'&&<button type="button" className="primary secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
+      {state.screen!=='input'&&state.screen!=='listening'&&<button type="button" className="primary secondary" onClick={()=>openInput()}><Icon name="write"/>लिखकर बताइए</button>}
       {state.screen==='input'&&<form onSubmit={submit}>
         {editingExample&&<p>आप काल्पनिक उदाहरण सुधार रहे हैं, नया असली मामला नहीं।</p>}
         {!editingExample&&state.description&&<p>इसी मामले में पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए “नया मामला / सब साफ़ करें” चुनें।</p>}
@@ -269,12 +287,14 @@ export function App() {
         <button type="submit" className="primary">आकलन देखिए</button>
       </form>}
     </section>}
+      </div>
+    </div>
     {isResult&&state.description&&<>
-      <section className="panel" aria-labelledby="review-title"><h2 id="review-title">क्या मैंने सही समझा?</h2>
+      <section className="panel review-panel" aria-labelledby="review-title"><p className="section-kicker"><Icon name="write"/> विवरण की जाँच</p><h2 id="review-title">क्या मैंने सही समझा?</h2>
         <p className="transcript" data-transcript>{state.description.sanitized.text}</p>
         {state.description.sanitized.masks.length>0&&<p>गोपनीय जानकारी छिपाने की कोशिश की गई है। उसे फिर से न लिखें।</p>}
         {!state.description.confirmed&&<button type="button" className="primary secondary"
-          onClick={()=>send({type:'confirm-description',token:revisionToken(state)})}>हाँ, सही है</button>}
+          onClick={()=>send({type:'confirm-description',token:revisionToken(state)})}><Icon name="check"/>हाँ, सही है</button>}
         <button type="button" className="secondary" onClick={()=>openInput(true)}>विवरण सुधारें</button>
         {state.description.source==='voice'&&<>
           {canContinue&&<button type="button" className="primary secondary" onClick={()=>mic(true)}>और बोलिए</button>}
@@ -290,7 +310,7 @@ export function App() {
       {isResult?<Questions key={state.sessionId+':'+state.revision} state={state} guidance={guidance} dispatch={send}/>:null}
     </div>
     {state.emergency&&<button type="button" className="quiet" onClick={()=>send({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
-    <section className="panel">
+    <section className="panel scenario-panel">
       <button type="button" className="secondary" aria-expanded={examples} onClick={()=>setExamples(v=>!v)}>उदाहरण / स्थिति चुनें</button>
       {examples&&<div data-scenarios><p>काल्पनिक उदाहरण चुनने से पिछला मामला साफ़ होगा।</p>
         {SCENARIOS.map(s=><button type="button" key={s.id} className="secondary" data-example-id={s.id}
@@ -298,9 +318,9 @@ export function App() {
     </section>
     {!isResult&&!guidance.harm.modules.length&&<GeneralReporting/>}
     <FamilyPreview key={state.sessionId} example={isExample} trustedDevice={guidance.harm.modules.includes('DEVICE')||guidance.harm.modules.includes('FORWARD')}/>
-    <section className="panel" aria-label="रिकॉर्ड की गई हिंदी सलाह">
+    <section className="panel audio-panel" aria-label="रिकॉर्ड की गई हिंदी सलाह"><p className="section-kicker"><Icon name="sound"/> आवाज़ में सलाह</p>
       <button type="button" className="primary" disabled={!audioAllowed} aria-describedby="audio-status"
-        onClick={()=>send({type:'replay'})}>{audioAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
+        onClick={()=>send({type:'replay'})}><Icon name="sound"/>{audioAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
       {audioBusy&&<button type="button" className="secondary" onClick={()=>send({type:'stop-audio'})}>सलाह बंद करें</button>}
       <p id="audio-status" role="status">{!audioAssetsReady?'रिकॉर्ड की गई हिंदी सलाह अभी उपलब्ध नहीं है। ऊपर लिखी सलाह पढ़ें।':
         !audioAllowed?'कॉल काटकर पुष्टि करें और माइक बंद होने पर सलाह सुनें।':
@@ -311,8 +331,8 @@ export function App() {
       {guidance.harm.modules.length>0&&audioPreview.map(clip=><button type="button" className="secondary" key={clip}
         disabled={!audioAllowed} onClick={()=>send({type:'replay',clip})}>सुनिए: {URGENT_AUDIO_LABEL[clip]??AUDIO_COPY[clip]}</button>)}
     </section>
-    <button type="button" className="secondary" onClick={reset}>नया मामला / सब साफ़ करें</button>
-    <footer className="panel"><p id="privacy">{PRIVACY}</p><p>{DISCLAIMER}</p>
+    <button type="button" className="secondary reset-button" onClick={reset}><Icon name="reset"/>नया मामला / सब साफ़ करें</button>
+    <footer className="panel privacy-footer"><h2><Icon name="lock"/> आपकी गोपनीयता</h2><p id="privacy">{PRIVACY}</p><p>{DISCLAIMER}</p>
       <p>तत्काल शारीरिक खतरे में स्थानीय आपातकालीन मदद लें।</p></footer>
   </main>;
 }

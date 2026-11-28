@@ -24,3 +24,20 @@ describe('typed journey shell',()=>{
     expect(markup).toContain('disabled=""');
   });
 });
+
+
+describe('voice-led UI redesign',()=>{
+  const markup=renderToStaticMarkup(<App/>);
+  it('keeps emergency control before the safety workspace and has a single live-call gate',()=>{
+    expect(markup.indexOf('class="emergency primary"')).toBeLessThan(markup.indexOf('workspace workspace-split'));
+    expect(markup.match(/class="panel gate"/g)).toHaveLength(1);
+    expect(markup).toContain('data-call-status="unknown"');
+    expect(markup).toContain('aria-describedby="voice-status"');
+  });
+  it('uses local decorative voice graphics and a labelled primary voice action',()=>{
+    expect(markup).toContain('brand-mark');
+    expect(markup).toContain('voice-bars');
+    expect(markup).toContain('aria-hidden="true"');
+    expect(markup).not.toMatch(/<img|<iframe|<script|<link[^>]+href=/);
+  });
+});

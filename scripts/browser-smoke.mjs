@@ -135,7 +135,18 @@ try{
   })()`);
   assert.ok(contrast.length&&contrast.every(r=>r>=4.5),'Home button text contrast below 4.5:1');
   assert.equal(await evaluate('document.documentElement.lang'),'hi');
+  // Redesign: wide and narrow layouts must preserve real reading order and
+  // avoid overflow; all existing safety assertions below remain intact.
+  await assertLayout(1280);
+  assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return Math.abs(a.top-b.top)<3&&a.right<b.left;})()'),true,'Desktop workspace not split');
+  assert.equal(await evaluate('document.querySelector(".brand-mark svg").getAttribute("aria-hidden")'), 'true');
+  assert.equal(await evaluate('document.querySelectorAll(".gate").length'),1);
+  await assertLayout(768);
   await assertLayout(320);
+  assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return a.bottom<=b.top;})()'),true,'Mobile workspace does not stack');
+  await evaluate('document.documentElement.style.fontSize="40px"');
+  await assertLayout(320);
+  await evaluate('document.documentElement.style.fontSize=""');
   assert.equal(await evaluate('document.querySelector("button[aria-describedby=audio-status]").disabled'),true,'Unknown call must disable playback');
   // T48/N07: unknown and active gate remain silent; keyboard focus goes to the gate.
   await click('बोलिए');
@@ -374,6 +385,13 @@ try{
   assert.equal(await evaluate('window.__rukoSpeechStarts'),1);
   assert.equal(await evaluate('window.__rukoSpeech.continuous'),false);
   assert.equal(await evaluate('window.__rukoSpeech.lang'),'hi-IN');
+  assert.equal(await evaluate('document.querySelector("progress.voice-progress").max'),30);
+  assert.equal(await evaluate('document.querySelector(".capture-meter .voice-bars").getAttribute("aria-hidden")'),'true');
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".capture-meter .voice-bars i")).animationName'),'none','Reduced-motion preference not honored');
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await assertLayout(320);
+
   const sameGateAborts=await evaluate('window.__rukoSpeechAborts');
   await click('नहीं / कॉल काट दी');
   assert.equal(await evaluate('document.querySelector("main").dataset.screen'),'listening','Same call-status choice disturbed listening');

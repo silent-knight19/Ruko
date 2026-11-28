@@ -9,16 +9,17 @@ import { analyze } from '../domain/analyze';
 import { revisionToken } from '../app/incident';
 import type { IncidentEvent, IncidentState } from '../app/incident';
 import { ActionList, ReportingEligibilityPanel, GeneralReporting } from './Handoffs';
+import { Icon } from './Visuals';
 
 const ANSWERS = ['yes','no','unknown'] as const;
 const REPORT_ACTIONS = new Set<ActionId>(['call-1930','ncrp','financial-report-conditional','chakshu','chakshu-conditional']);
 export function Baseline() {
-  return <ol aria-label="तीन सुरक्षित कदम" data-baseline>{BASELINE_ACTIONS.map(id=><li key={id}>{ACTION_COPY[id]}</li>)}</ol>;
+  return <ol className="safety-steps" aria-label="तीन सुरक्षित कदम" data-baseline>{BASELINE_ACTIONS.map(id=><li key={id}>{ACTION_COPY[id]}</li>)}</ol>;
 }
 export function Urgent({guidance,example}:{guidance:Guidance;example:boolean}) {
   if (!guidance.harm.modules.length) return null;
   return <section className="panel urgent" aria-labelledby="urgent-title" data-urgent>
-    <h2 id="urgent-title" tabIndex={-1}>{HEADLINE[guidance.harm.headline]}</h2>
+    <p className="section-kicker"><Icon name="alert"/> तुरंत सहायता</p><h2 id="urgent-title" tabIndex={-1}>{HEADLINE[guidance.harm.headline]}</h2>
     {example&&<p>उदाहरण की सलाह — यह आपके खाते की जाँच नहीं है।</p>}
     {guidance.harm.emergency&&!guidance.harm.reportedLoss&&<p>नुकसान अभी पक्का नहीं है। फिर भी मदद ले सकते हैं।</p>}
     <ActionList ids={guidance.actions.filter(id=>id!=='family-share')}/>
@@ -30,11 +31,11 @@ export function Verdict({state}:{state:IncidentState}) {
   if(!d)return null;
   const risk:Risk=d.analysis.risk;
   return <section className={'panel verdict '+risk.toLowerCase()} aria-labelledby="result-title" data-verdict={risk}>
-    <p>{d.confirmed?'आपने विवरण की पुष्टि की':'प्रारंभिक आकलन — विवरण सुधार सकते हैं'}</p>
+    <p className="section-kicker"><Icon name={risk==='UNCLEAR'?'info':'alert'}/>{d.confirmed?'आपने विवरण की पुष्टि की':'प्रारंभिक आकलन — विवरण सुधार सकते हैं'}</p>
     <h2 id="result-title" tabIndex={-1}>{VERDICT[risk]}</h2>
     <p>यह बताए गए विवरण का आकलन है, कॉल करने वाले की पहचान की पुष्टि नहीं।</p>
     {risk==='UNCLEAR'&&<p>सलाह संदिग्ध माँगों के लिए है। सामान्य डिलीवरी या अपने आधिकारिक संपर्क से जाँचे हुए लेन-देन पर पूरी रोक नहीं है।</p>}
-    {d.analysis.evidence.length>0?<ul aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
+    {d.analysis.evidence.length>0?<ul className="evidence-list" aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
       <li key={e.indicator}><strong>{INDICATOR[e.indicator]}:</strong> {d.sanitized.text.slice(e.span.start,e.span.end).slice(0,180)}</li>)}</ul>:
       <p>अभी कोई स्पष्ट संदिग्ध संकेत नहीं मिला। इसका मतलब सुरक्षित होने की पुष्टि नहीं है।</p>}
   </section>;
@@ -82,7 +83,7 @@ export function Questions({state,guidance,dispatch}:{state:IncidentState;guidanc
     ...(riskQuestion?['risk' as const]:[]),
     ...guidance.harm.questions,
   ])];
-  return <section className="panel" ref={panel} tabIndex={-1} data-question-panel aria-labelledby="questions-title"><h2 id="questions-title">कुछ जरूरी बातें</h2>
+  return <section className="panel question-panel" ref={panel} tabIndex={-1} data-question-panel aria-labelledby="questions-title"><h2 id="questions-title">कुछ जरूरी बातें</h2>
     <p>जवाब देना जरूरी नहीं है। मदद अभी भी ले सकते हैं।</p>
     {questionOrder.map(kind=>kind==='risk'&&riskQuestion?
       <fieldset key="risk" data-risk-question><legend>{RISK_QUESTION[riskQuestion]}</legend>
@@ -95,14 +96,14 @@ export function Questions({state,guidance,dispatch}:{state:IncidentState;guidanc
 export function Prevention({guidance,state,dispatch}:{guidance:Guidance;state:IncidentState;dispatch:Dispatch<IncidentEvent>}) {
   const reports=guidance.actions.filter(id=>REPORT_ACTIONS.has(id));
   return <>
-    <section className="panel" aria-labelledby="steps-title"><h2 id="steps-title">पहले सुरक्षित कदम उठाइए</h2>
+    <section className="panel prevention-panel" aria-labelledby="steps-title"><h2 id="steps-title">पहले सुरक्षित कदम उठाइए</h2>
       <Baseline/>
       <p data-tailored>{PLAYBOOK_COPY[guidance.primaryPlaybook??'GENERIC']}</p>
       {guidance.secondaryPlaybooks.length>0&&<details><summary>और सुझाव देखें</summary><ul>
         {guidance.secondaryPlaybooks.map(p=><li key={p}>{PLAYBOOK_COPY[p]}</li>)}
       </ul></details>}
     </section>
-    {reports.length>0?<section className="panel" aria-label="रिपोर्ट करने की जानकारी"><ActionList ids={reports}/></section>:<GeneralReporting/>}
+    {reports.length>0?<section className="panel reporting-panel" aria-label="रिपोर्ट करने की जानकारी"><ActionList ids={reports}/></section>:<GeneralReporting/>}
     <ReportingEligibilityPanel guidance={guidance} eligibility={state.eligibility} dispatch={dispatch}/>
   </>;
 }
