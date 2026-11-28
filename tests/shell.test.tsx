@@ -24,3 +24,36 @@ describe('typed journey shell',()=>{
     expect(markup).toContain('disabled=""');
   });
 });
+
+
+describe('voice-led UI redesign',()=>{
+  const markup=renderToStaticMarkup(<App/>);
+  it('keeps emergency control before the safety workspace and has a single live-call gate',()=>{
+    expect(markup.indexOf('class="emergency primary"')).toBeLessThan(markup.indexOf('workspace workspace-split'));
+    expect(markup.match(/class="panel gate"/g)).toHaveLength(1);
+    expect(markup).toContain('data-call-status="unknown"');
+    expect(markup).toContain('aria-describedby="voice-status privacy"');
+  });
+  it('uses local decorative voice graphics and a labelled primary voice action',()=>{
+    expect(markup).toContain('brand-mark');
+    expect(markup).toContain('voice-bars');
+    expect(markup).toContain('aria-hidden="true"');
+    expect(markup).not.toMatch(/<img|<iframe|<script|<link[^>]+href=/);
+  });
+});
+
+describe('focused information architecture',()=>{
+  const markup=renderToStaticMarkup(<App/>);
+  it('exposes four top-level destinations with exactly one selected',()=>{
+    expect(markup.match(/data-nav=/g)).toHaveLength(4);
+    expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(markup).toContain('data-view="case"');
+    expect(markup).toContain('aria-label="मुख्य नेविगेशन"');
+  });
+  it('home does not mount unrelated example, family or reporting content',()=>{
+    expect(markup).not.toMatch(/data-scenarios|data-family-preview|data-reporting=|class="panel privacy-footer"/);
+    expect(markup).toContain('data-call-status="unknown"');
+    expect(markup).toContain('गोपनीयता और सीमाएँ');
+    expect(markup).toContain('पैसे भेज दिए या खाते से कटे?');
+  });
+});

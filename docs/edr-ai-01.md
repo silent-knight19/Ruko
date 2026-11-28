@@ -9,13 +9,14 @@ Date: 28 Nov 2026 IST. Participant requested runtime contextual AI, reviewed pro
 - Preserve all 72 frozen fixtures, P1 security fixes, exact-head review and CI, serial task merge gates. G13/G14 add live configured provider proof, opt-in isolation, grounding/confirmation, safety and comparative evaluation. Full original gates remain.
 
 ## Sequence (v2.0 §§8–11)
-1. P2-02 finish audio PR #7, rights/actual bytes, G03/G05, guarded merge and main CI. If blocked, explicitly approve splitting controller merge without a G05 claim; do not start dependent task around unresolved PR.
+1. P2-02A controller-only PR #7 merged with explicit participant approval of split, main CI 46136895778 PASS. No audio assets or G03/G05 completion claim.
 2. P2-03 official handoffs (1930/bank/NCRP/conditional Chakshu, preview/copy/family share; no real calls/reports/sends).
 3. P3-AI-01 normalize and reproduce WhatsApp phishing gap with negatives; bounded contract, redaction and synthetic evaluation set.
 4. P3-AI-02 secure private gateway, provider contract/mocks/actual synthetic smoke; default no-key path.
 5. P3-AI-03 UI consent/preview, abort/revision ownership, confirmed fact integration, fallback and no overlap.
 6. P3-AI-04 model evaluation and adversarial fixes; no invented accuracy or live demo.
-7. P4-01 release hardening and all G01–G14; P5 protected seven-hour submission reserve. Deadline per baseline 30 Nov 2026 23:59 IST, recheck authenticated dashboard. If AI cannot satisfy gates, explicit decision to disable/remove it; no false claims.
+7. P2-02B licensed audio assets and actual physical/browser playback (G03/G05), guarded merge and main CI. Release blocking, no unlicensed publication.
+8. P4-01 release hardening and all G01–G14; P5 protected seven-hour submission reserve. Deadline per baseline 30 Nov 2026 23:59 IST, recheck authenticated dashboard. If AI cannot satisfy gates, explicit decision to disable/remove it; no false claims.
 
 ## Evidence limitations
 Main f067444dc98f194f568e54f5dc5a059167d2194b verified; PR #6 merged; main CI 46132912827 passed. PR #7 prior no-assets CI 46133310202 passed 487 tests; 15 synthetic candidates verified offline and by participant listening, not published. Original authenticated submission not independently reopened. Full voice-to-spoken guidance, redistribution, configured LLM and cross-device release evidence remain pending.

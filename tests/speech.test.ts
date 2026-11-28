@@ -262,8 +262,9 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
   it('cumulative 30 second timer stops, never automatically restarts',()=>{
     const h=harness();h.capture.start();
     vi.advanceTimersByTime(30000);
-    expect(h.instances[0]?.stops).toBe(1);
-    h.instances[0]?.end();
+    expect(h.instances[0]?.aborts).toBe(1);
+    expect(h.capture.active).toBe(false);
+    expect(h.ends[0]?.nativeEnded).toBe(false);
     expect(h.ends[0]?.reason).toBe('limit');
     expect(h.ends[0]?.secondsLeft).toBe(0);
     expect(h.capture.start(true)).toBe('failed');
@@ -276,8 +277,8 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     h.capture.start(true);
     expect(h.instances[1]?.starts).toBe(1);
     vi.advanceTimersByTime(6000);
-    expect(h.instances[1]?.stops).toBe(1);
-    h.instances[1]?.end();
+    expect(h.instances[1]?.aborts).toBe(1);
+    expect(h.capture.active).toBe(false);
     expect(h.ends[1]?.secondsLeft).toBe(0);
   });
   it('factory/start exceptions terminate safely without fabricated verdict',()=>{
@@ -292,5 +293,40 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     vi.advanceTimersByTime(60000);
     expect(h.ends).toHaveLength(0);
     expect(h.instances[0]?.aborts).toBe(1);
+  });
+});
+
+
+describe('Phase 2 security audit regressions',()=>{
+  it('masks repeated split final digits beyond the placeholder look-behind, including continuations',()=>{
+    const h=harness();h.capture.start();
+    const parts=[{text:'बैंक का OTP',final:true}];
+    for(const digit of ['4','5','6','7','8','9']){
+      parts.push({text:digit,final:true});
+      h.instances[0]?.emit(parts.length-2,parts);
+      expect(h.updates.at(-1)?.description.text).not.toMatch(/\d/);
+    }
+    h.instances[0]?.end();
+    expect(h.ends[0]?.final?.text).not.toMatch(/\d/);
+    h.capture.start(true);
+    h.instances[1]?.emit(0,[{text:'3',final:false}]);
+    expect(h.updates.at(-1)?.description.text).not.toMatch(/\d/);
+    h.instances[1]?.emit(0,[{text:'3',final:true}]);h.instances[1]?.end();
+    expect(h.ends[1]?.final?.text).not.toMatch(/\d/);
+  });
+  it('does not carry secret context after a distinct completed nonsecret segment',()=>{
+    const h=harness();h.capture.start();
+    h.instances[0]?.emit(0,[{text:'OTP 4',final:true},{text:'लेकिन पैसे मांगे',final:true},{text:'500 रुपये',final:true}]);
+    h.instances[0]?.end();
+    expect(h.ends[0]?.final?.text).toContain('500 रुपये');
+  });
+  it('manual stop near deadline cannot extend capture past the cumulative budget',()=>{
+    const h=harness();h.capture.start();vi.advanceTimersByTime(29900);
+    h.capture.stop();vi.advanceTimersByTime(100);
+    expect(h.capture.active).toBe(false);
+    expect(h.instances[0]?.aborts).toBe(1);
+    expect(h.ends[0]?.reason).toBe('limit');
+    expect(h.ends[0]?.nativeEnded).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

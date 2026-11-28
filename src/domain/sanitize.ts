@@ -140,7 +140,8 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
   // No values or digit counts cross segment boundaries. Carry context only
   // while the last clause is still a secret context.
   const finalClause=text.split(DELIMITER).at(-1)??'';
-  const pending=secretKind(finalClause,'') ?? (options.pending&&onlyFragments(text)?options.pending:null);
+  const pending=secretKind(finalClause,'') ?? (options.pending && (onlyFragments(text) ||
+    (masks.some(m=>m.kind===options.pending) && /^[\s.,/:-]*$/u.test(output.replaceAll(MASK,'')))) ? options.pending : null);
   return {description:{text:output,masks},pending};
 }
 export function sanitize(raw: string, previous?: SanitizedDescription): SanitizedDescription {
