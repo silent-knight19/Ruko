@@ -41,3 +41,5 @@ summary { min-height: 44px; padding: 0.4rem 0; cursor: pointer; font-weight: 700
 :focus-visible { outline: 3px solid #185947; outline-offset: 4px; }
 .urgent :focus-visible, .emergency:focus-visible { outline-color: #16272c; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto; } }
+
+.handoff-link { display: block; min-height: 56px; border: 2px solid #185947; border-radius: 0.55rem; padding: 0.65rem; margin-block: 0.5rem; font-weight: 700; color: #185947; background: white; text-decoration: underline; overflow-wrap: anywhere; }

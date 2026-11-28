@@ -7,7 +7,8 @@ import { SpeechCapture, browserRecognitionFactory, speechAvailability } from '..
 import type { SpeechEnd } from '../voice/speech';
 import type { IncidentEvent, IncidentState, OperationToken } from '../app/incident';
 import { DISCLAIMER, PRIVACY, SCENARIOS } from '../content/hindi';
-import { Baseline, FamilyPreview, Prevention, Questions, Urgent, Verdict } from './Guidance';
+import { Baseline, Prevention, Questions, Urgent, Verdict } from './Guidance';
+import { FamilyPreview, GeneralReporting } from './Handoffs';
 import type { CallStatus } from '../domain/types';
 import { AUDIO_COPY, audioAssetsReady, clipSource } from '../content/audio';
 import { AudioController } from '../audio/controller';
@@ -209,8 +210,12 @@ export function App() {
     onClickCapture={event=>{
       // Existing official links remain user-initiated. Before an external
       // handoff, abort recognition and invalidate any future audio queue.
-      if(event.target instanceof Element && event.target.closest('a[href]'))
+      if(event.target instanceof Element && event.target.closest('a[data-handoff],button[data-handoff-copy]'))
         send({type:'external-handoff'});
+    }} onAuxClickCapture={event=>{
+      if(event.button===1&&event.target instanceof Element&&event.target.closest('a[data-handoff]'))send({type:'external-handoff'});
+    }} onContextMenuCapture={event=>{
+      if(event.target instanceof Element&&event.target.closest('a[data-handoff]'))send({type:'external-handoff'});
     }}>
     <header className="brand"><p className="eyebrow">सावधानी पहले</p><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">(Ruko)</span></h1>
       <p>कॉल या मैसेज में क्या कहा गया, बताइए।</p></header>
@@ -272,7 +277,7 @@ export function App() {
         <button type="button" className="quiet" onClick={()=>openInput()}>दोबारा लिखिए</button>
         {!isExample&&<p>इसी मामले का विवरण सुधारने या दोबारा लिखने पर पहले बताए नुकसान के जवाब बने रहेंगे। अलग मामले के लिए नीचे “नया मामला / सब साफ़ करें” चुनें।</p>}
       </section>
-      {!guidance.harm.modules.length&&<Prevention guidance={guidance}/>}
+      {!guidance.harm.modules.length&&<Prevention guidance={guidance} state={state} dispatch={send}/>}
     </>}
     {isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
     <div id="incident-questions" key="incident-questions">
@@ -285,7 +290,8 @@ export function App() {
         {SCENARIOS.map(s=><button type="button" key={s.id} className="secondary" data-example-id={s.id}
           onClick={()=>chooseExample(s.text)}>{s.label}</button>)}</div>}
     </section>
-    <FamilyPreview key={state.sessionId}/>
+    {!isResult&&!guidance.harm.modules.length&&<GeneralReporting/>}
+    <FamilyPreview key={state.sessionId} example={isExample} trustedDevice={guidance.harm.modules.includes('DEVICE')||guidance.harm.modules.includes('FORWARD')}/>
     <section className="panel" aria-label="रिकॉर्ड की गई हिंदी सलाह">
       <button type="button" className="primary" disabled={!audioAllowed} aria-describedby="audio-status"
         onClick={()=>send({type:'replay'})}>{audioAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>

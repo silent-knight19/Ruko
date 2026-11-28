@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch } from 'react';
-import { ACTION_COPY, ANSWER, EXPOSURE_QUESTION, FAMILY_MESSAGE, HARM_QUESTION, HEADLINE, INDICATOR, PLAYBOOK_COPY, RISK_QUESTION, VERDICT } from '../content/hindi';
+import { ACTION_COPY, ANSWER, EXPOSURE_QUESTION, HARM_QUESTION, HEADLINE, INDICATOR, PLAYBOOK_COPY, RISK_QUESTION, VERDICT } from '../content/hindi';
 import { BASELINE_ACTIONS } from '../content/contracts';
 import type { ActionId } from '../content/contracts';
 import type { Guidance } from '../domain/guidance';
@@ -8,18 +8,12 @@ import type { HarmKind, QuestionAnswer, Risk } from '../domain/types';
 import { analyze } from '../domain/analyze';
 import { revisionToken } from '../app/incident';
 import type { IncidentEvent, IncidentState } from '../app/incident';
+import { ActionList, ReportingEligibilityPanel, GeneralReporting } from './Handoffs';
 
 const ANSWERS = ['yes','no','unknown'] as const;
 const REPORT_ACTIONS = new Set<ActionId>(['call-1930','ncrp','financial-report-conditional','chakshu','chakshu-conditional']);
 export function Baseline() {
   return <ol aria-label="तीन सुरक्षित कदम" data-baseline>{BASELINE_ACTIONS.map(id=><li key={id}>{ACTION_COPY[id]}</li>)}</ol>;
-}
-export function FamilyPreview() {
-  return <details className="panel"><summary>परिवार को बताइए</summary><p>{FAMILY_MESSAGE}</p>
-    <p>यह केवल संदेश का नमूना है। अभी यहाँ से संदेश नहीं भेजा जाता।</p></details>;
-}
-export function ActionList({ids}:{ids:readonly ActionId[]}) {
-  return <ul className="actions">{ids.map(id=><li key={id} data-action={id}>{ACTION_COPY[id]}</li>)}</ul>;
 }
 export function Urgent({guidance,example}:{guidance:Guidance;example:boolean}) {
   if (!guidance.harm.modules.length) return null;
@@ -28,7 +22,7 @@ export function Urgent({guidance,example}:{guidance:Guidance;example:boolean}) {
     {example&&<p>उदाहरण की सलाह — यह आपके खाते की जाँच नहीं है।</p>}
     {guidance.harm.emergency&&!guidance.harm.reportedLoss&&<p>नुकसान अभी पक्का नहीं है। फिर भी मदद ले सकते हैं।</p>}
     <ActionList ids={guidance.actions.filter(id=>id!=='family-share')}/>
-    <p>अभी सीधे कॉल या रिपोर्ट खोलने की सुविधा नहीं है। ऊपर के आधिकारिक संपर्क से खुद मदद लें।</p>
+    <p>कॉल या रिपोर्ट खुद शुरू करें। Ruko अपने आप कोई कॉल या रिपोर्ट नहीं करता।</p>
   </section>;
 }
 export function Verdict({state}:{state:IncidentState}) {
@@ -98,7 +92,7 @@ export function Questions({state,guidance,dispatch}:{state:IncidentState;guidanc
           exposure={kind==='credential'&&guidance.offerExposureQuestion}/>:null)}
   </section>;
 }
-export function Prevention({guidance}:{guidance:Guidance}) {
+export function Prevention({guidance,state,dispatch}:{guidance:Guidance;state:IncidentState;dispatch:Dispatch<IncidentEvent>}) {
   const reports=guidance.actions.filter(id=>REPORT_ACTIONS.has(id));
   return <>
     <section className="panel" aria-labelledby="steps-title"><h2 id="steps-title">पहले सुरक्षित कदम उठाइए</h2>
@@ -108,6 +102,7 @@ export function Prevention({guidance}:{guidance:Guidance}) {
         {guidance.secondaryPlaybooks.map(p=><li key={p}>{PLAYBOOK_COPY[p]}</li>)}
       </ul></details>}
     </section>
-    {reports.length>0&&<section className="panel" aria-label="रिपोर्ट करने की जानकारी"><ActionList ids={reports}/></section>}
+    {reports.length>0?<section className="panel" aria-label="रिपोर्ट करने की जानकारी"><ActionList ids={reports}/></section>:<GeneralReporting/>}
+    <ReportingEligibilityPanel guidance={guidance} eligibility={state.eligibility} dispatch={dispatch}/>
   </>;
 }

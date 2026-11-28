@@ -95,7 +95,7 @@ async function assertLayout(width){
   await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   await expectPage('innerWidth==='+width,'Viewport did not resize');
   assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'Horizontal overflow at '+width);
-  assert.equal(await evaluate('Array.from(document.querySelectorAll("button,summary")).filter(e=>e.getClientRects().length).every(e=>e.getBoundingClientRect().height>=44-0.1)'),true,'Undersized visible control');
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("button,summary,a[data-handoff]")).filter(e=>e.getClientRects().length).every(e=>e.getBoundingClientRect().height>=44-0.1)'),true,'Undersized visible control');
   assert.equal(await evaluate('parseFloat(getComputedStyle(document.body).fontSize)>=20'),true,'Body text undersized');
 }
 try{
@@ -268,6 +268,48 @@ try{
   assert.equal(await evaluate('Boolean(document.querySelector("[data-verdict]"))'),false);
   assert.equal(await evaluate('document.querySelector("[data-urgent]").innerText.includes("नुकसान अभी पक्का नहीं")'),true);
   await reset();
+
+  // P2-03: inspect fixed links only; never navigate, dial, file or send.
+  await reset();
+  await describe('Unknown caller asked me to click a link');
+  await expectPage('Boolean(document.querySelector("[data-reporting=conditional]"))','Optional eligibility missing');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-handoff=chakshu]"))'),false);
+  await answer('loss',2);await answer('credential',2);await answer('device',2);
+  await clickSelector('[data-report-field=recency] [data-report-value=within30]');
+  await clickSelector('[data-report-field=channel] [data-report-value=eligible]');
+  await clickSelector('[data-report-field=sender] [data-report-value=available]');
+  await expectPage('Boolean(document.querySelector("[data-reporting=eligible] [data-report-field]"))&&Boolean(document.querySelector("[data-handoff=chakshu]"))','Confirmed eligibility did not expose Chakshu');
+  assert.equal(await evaluate('document.querySelector("[data-handoff=chakshu]").href'),'https://sancharsaathi.gov.in/sfc/');
+  assert.equal(await evaluate('document.querySelector("[data-handoff=sanchar]").href'),'https://sancharsaathi.gov.in/');
+  await clickSelector('[data-report-field=recency] [data-report-value=older30]');
+  await expectPage('Boolean(document.querySelector("[data-reporting=ineligible]"))&&!document.querySelector("[data-handoff=chakshu]")','Older than 30 days retained direct Chakshu');
+  await clickSelector('[data-report-field=recency] [data-report-value=within30]');
+  await clickSelector('[data-report-field=sender] [data-report-value=unavailable]');
+  await expectPage('Boolean(document.querySelector("[data-reporting=ineligible]"))&&!document.querySelector("[data-handoff=chakshu]")','Hidden sender retained direct Chakshu');
+  await clickSelector('[data-report-field=sender] [data-report-value=unknown]');
+  await expectPage('Boolean(document.querySelector("[data-reporting=conditional]"))&&!document.querySelector("[data-handoff=chakshu]")','Unknown sender retained direct Chakshu');
+  await reset();await describe('An unauthorized debit occurred');
+  assert.equal(await evaluate('document.querySelector("[data-handoff=call]").getAttribute("href")'),'tel:1930');
+  assert.equal(await evaluate('document.querySelector("[data-handoff=ncrp]").href'),'https://cybercrime.gov.in/');
+  assert.equal(await evaluate('document.querySelector("[data-report-script]").textContent.includes("[समय]")&&document.querySelector("[data-report-script]").textContent.includes("[राशि]")'),true);
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-reporting], [data-handoff=chakshu]"))'),false);
+  await click('परिवार को बताइए');
+  const family=await evaluate('(()=>{const a=document.querySelector("[data-handoff=family]");return {origin:new URL(a.href).origin,path:new URL(a.href).pathname,keys:[...new URL(a.href).searchParams.keys()],message:new URL(a.href).searchParams.get("text"),preview:document.querySelector("[data-family-preview]").textContent};})()');
+  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,['text']);assert.equal(family.message,family.preview);
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("a[target=_blank]")).every(a=>a.relList.contains("noopener")&&a.relList.contains("noreferrer"))'),true);
+  // Stub only the clipboard in the isolated synthetic browser, never send externally.
+  await evaluate('window.__rukoCopied=[]; Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{window.__rukoCopied.push(t);}}}); true');
+  await clickSelector('[data-handoff-copy=number]');
+  await expectPage('document.querySelector("[data-copy-status=number]").textContent.includes("कॉपी हो गया")','Number copy success missing');
+  await clickSelector('[data-handoff-copy=script]');
+  await clickSelector('[data-handoff-copy=family]');
+  await expectPage('window.__rukoCopied.length===3&&document.querySelector("[data-copy-status=family]").textContent.includes("कॉपी हो गया")','Copy preview failed');
+  assert.deepEqual(await evaluate('window.__rukoCopied'),['1930',await evaluate('document.querySelector("[data-report-script]").textContent'),family.preview]);
+  await evaluate('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("denied");}}}); true');
+  await clickSelector('[data-handoff-copy=family]');
+  await expectPage('document.querySelector("[data-copy-status=family]").textContent.includes("कॉपी नहीं हो सका")','Clipboard rejection fallback missing');
+  await assertLayout(320);
+  await reset();
   // Actual keyboard navigation, focus indicator and Enter activation.
   await evaluate('document.querySelector("#ruko-title").focus()');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
@@ -375,6 +417,16 @@ try{
   assert.equal(await evaluate('document.querySelector(".gate button:nth-child(1)").getAttribute("aria-pressed")'),'true');
   assert.equal(await evaluate('document.querySelectorAll("audio,video").length'),0);
 
+
+  // A user-initiated link click cancels capture synchronously. Prevent the
+  // native navigation in this isolated test; no live external request.
+  await reset();await click('नहीं / कॉल काट दी');await click('बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"','Handoff capture setup failed');
+  await click('परिवार को बताइए');
+  await evaluate('document.addEventListener("click",e=>{if(e.target.closest("a[data-handoff]"))e.preventDefault();},true);true');
+  const handoffAborts=await evaluate('window.__rukoSpeechAborts');
+  await clickSelector('[data-handoff=family]');
+  await expectPage('document.querySelector("main").dataset.screen==="input"&&window.__rukoSpeechAborts>'+handoffAborts,'Handoff did not abort recognition');
   // Asset-bearing acceptance uses real Chrome media. The microphone stream
   // is still mocked; direct asset probes are muted and accelerated, not
   // evidence of pronunciation or physical sound output.
