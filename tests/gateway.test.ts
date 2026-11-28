@@ -123,6 +123,14 @@ describe('private gateway service',()=>{
     for(let i=0;i<4;i++)await other.run({...req,providerOrder:['groq']},signal());
     expect(failures).toHaveBeenCalledTimes(3);
   });
+  it('does not await a transport that ignores a cancelled signal',async()=>{
+    const transport=vi.fn<Transport>().mockImplementation(()=>new Promise(()=>{}));
+    const controller=new AbortController();
+    const pending=createContextService(config,transport).run(req,controller.signal);
+    controller.abort();
+    expect(await pending).toEqual({ok:false,error:'cancelled'});
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
   it('caps concurrent requests and releases slots after client cancellation',async()=>{
     const transport=vi.fn<Transport>().mockImplementation((_url,init)=>new Promise((_,reject)=>init?.signal?.addEventListener('abort',()=>reject(Error('aborted')),{once:true})));
     const svc=createContextService(config,transport);

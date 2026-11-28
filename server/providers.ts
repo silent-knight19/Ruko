@@ -43,6 +43,17 @@ async function boundedJson(response:Response):Promise<unknown>{
     return JSON.parse(text) as unknown;
   }finally{try{await reader.cancel();}catch{/* response already closed */}reader.releaseLock();}
 }
+/** Bound the caller's wait even if a transport/stream is late to observe abort. */
+function abortable<T>(work:Promise<T>,signal:AbortSignal):Promise<T>{
+  return new Promise((resolve,reject)=>{
+    const cancel=()=>{signal.removeEventListener('abort',cancel);reject(Error('cancelled'));};
+    signal.addEventListener('abort',cancel,{once:true});
+    work.then(value=>{signal.removeEventListener('abort',cancel);if(signal.aborted)reject(Error('cancelled'));else resolve(value);},
+      error=>{signal.removeEventListener('abort',cancel);reject(error);});
+    if(signal.aborted)cancel();
+  });
+}
+function discard(response:Response){void response.body?.cancel().catch(()=>{});}
 function classifyStatus(status:number):ProviderFailure{
   if(status===401||status===403)return 'unauthorized';
   if(status===429)return 'rate_limited';
@@ -86,13 +97,16 @@ export async function extractFrom(provider:Provider,key:string,clauses:readonly 
       generationConfig:{candidateCount:1,temperature:0,maxOutputTokens:700,thinkingConfig:{thinkingLevel:'MINIMAL'},responseMimeType:'application/json',responseJsonSchema:schemaForGemini()}};
   }
   let response:Response;
-  try{response=await transport(ENDPOINTS[provider],{method:'POST',headers,body:JSON.stringify(body),signal,redirect:'error',cache:'no-store'});}
-  catch{return fail(signal.aborted?'cancelled':'unavailable');}
-  if(signal.aborted){try{await response.body?.cancel();}catch{/* already closed */}return fail('cancelled');}
-  if(response.redirected||response.url&&response.url!==ENDPOINTS[provider]){try{await response.body?.cancel();}catch{/* already closed */}return fail('invalid_output');}
-  if(!response.ok){try{await response.body?.cancel();}catch{/* already closed */}return fail(classifyStatus(response.status));}
   try{
-    const raw=outputText(provider,await boundedJson(response));
+    const pending=transport(ENDPOINTS[provider],{method:'POST',headers,body:JSON.stringify(body),signal,redirect:'error',cache:'no-store'}).then(r=>{if(signal.aborted)discard(r);return r;});
+    response=await abortable(pending,signal);
+  }
+  catch{return fail(signal.aborted?'cancelled':'unavailable');}
+  if(signal.aborted){discard(response);return fail('cancelled');}
+  if(response.redirected||response.url&&response.url!==ENDPOINTS[provider]){discard(response);return fail('invalid_output');}
+  if(!response.ok){discard(response);return fail(classifyStatus(response.status));}
+  try{
+    const raw=outputText(provider,await abortable(boundedJson(response),signal));
     if(signal.aborted)return fail('cancelled');
     if(typeof raw!=='string')return raw;
     const extraction=parseExtractionJson(raw,clauses);
