@@ -87,3 +87,14 @@ describe('server-side persistent-cache contract',()=>{
     expect(await svc.run(part,signal())).toBeNull();expect(c.put).not.toHaveBeenCalled();expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('cache-only gateway route',()=>{
+  it('never reserves or calls Deepgram on miss, but returns existing valid public speech',async()=>{
+    const c=cache(),f=vi.fn<typeof fetch>().mockImplementation(async()=>audio()),svc=createTtsService({enabled:true,key:'fake',cache:c},f);
+    expect(await svc.run(part,signal(),true)).toBeNull();
+    expect(c.reserve).not.toHaveBeenCalled();expect(f).not.toHaveBeenCalled();
+    expect(await svc.run(part,signal())).toEqual(wav());
+    expect(await svc.run(part,signal(),true)).toEqual(wav());
+    expect(f).toHaveBeenCalledTimes(1);expect(c.reserve).toHaveBeenCalledTimes(1);
+  });
+});

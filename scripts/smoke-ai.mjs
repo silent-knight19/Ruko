@@ -43,3 +43,8 @@ await request('/api/tts/clip',{...speech,body:'{broken'},400);
 await request('/api/tts/clip',{...speech,headers:{...speech.headers,'content-type':'text/plain'}},415);
 await request('/api/tts/clip',{},405);
 console.log('Deepgram speech gateway default off, no-key and cross-origin boundaries verified; no paid provider calls.');
+
+await request('/api/tts/cached',speech,404);
+await request('/api/tts/cached',{...speech,headers:{...speech.headers,origin:'https://example.test'}},403);
+await request('/api/tts/cached',{},405);
+console.log('Read-only reviewed audio cache endpoint boundaries verified.');

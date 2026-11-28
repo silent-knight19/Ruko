@@ -18,7 +18,7 @@ export function createTtsService(config:Config,transport:typeof fetch=fetch,cloc
   const pending=new Map<string,Promise<ArrayBuffer|null>>();
   function enabled(){return config.enabled;}
   function canSynthesize(){return /^[!-~]{1,512}$/.test(config.key);}
-  async function run(value:unknown,signal:AbortSignal):Promise<ArrayBuffer|null>{
+  async function run(value:unknown,signal:AbortSignal,cacheOnly=false):Promise<ArrayBuffer|null>{
     const part=parseSpeechPart(value);
     if(!part||!enabled()||signal.aborted)return null;
     const text=SPOKEN_SEGMENTS[part.clip][part.segment]!;
@@ -27,7 +27,7 @@ export function createTtsService(config:Config,transport:typeof fetch=fetch,cloc
       const existing=await config.cache.read(key);
       if(signal.aborted)return null;
       if(existing){const valid=canonicalSpeechWav(existing);if(valid)return valid;}
-      if(!canSynthesize())return null;
+      if(cacheOnly||!canSynthesize())return null;
       const inFlight=pending.get(key);
       // Do not start new work for a concurrent cache miss, even for a different clip.
       if(inFlight)return null;

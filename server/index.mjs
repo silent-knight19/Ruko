@@ -69,15 +69,16 @@ const server=createServer({maxHeaderSize:8192,headersTimeout:5000,requestTimeout
       if(req.method!=='GET'){error(res,405,'invalid');return;}
       res.writeHead(200,{'content-type':'text/plain','content-length':'1','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(tts.enabled()?'1':'0');return;
     }
-    if(req.url==='/api/tts/clip'){
+    if(req.url==='/api/tts/clip'||req.url==='/api/tts/cached'){
       if(req.method!=='POST'){error(res,405,'invalid');return;}
       if(headers.origin!==origin){error(res,403,'blocked');return;}
       if(typeof headers['content-type']!=='string'||!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(headers['content-type'])||headers['content-encoding']!==undefined){error(res,415,'invalid');return;}
       const parsed=await readBody(req);
       if(parsed.status!==200){error(res,parsed.status,'invalid');return;}
-      const wav=await tts.run(parsed.value,disconnected.signal);
+      const cacheOnly=req.url==='/api/tts/cached';
+      const wav=await tts.run(parsed.value,disconnected.signal,cacheOnly);
       if(disconnected.signal.aborted)return;
-      if(!wav){error(res,503,'unavailable');return;}
+      if(!wav){error(res,cacheOnly?404:503,'unavailable');return;}
       res.writeHead(200,{'content-type':'audio/wav','content-length':wav.byteLength,'cache-control':'no-store','x-content-type-options':'nosniff'});
       res.end(Buffer.from(wav));return;
     }

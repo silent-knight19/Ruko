@@ -708,6 +708,8 @@ try{
   const quiet='window.__rukoMedia.every(m=>m.paused||m.ended)';
   if(process.env.RUKO_REQUIRE_KOKORO==='1'){
     assert.equal(await evaluate('crossOriginIsolated && typeof SharedArrayBuffer === "function"'),true,'Model-bearing app must support WASM threading on localhost');
+    // This benchmark must exercise native synthesis rather than a persisted audio hit.
+    await evaluate('caches.delete("ruko-public-reviewed-audio-v1")');
     console.log('Kokoro browser logical cores: '+await evaluate('navigator.hardwareConcurrency'));
     await evaluate(`(()=>{const Native=window.Worker;window.__kokoroProbe=[];window.__kokoroEvents=[];for(const m of window.__rukoMedia){for(const type of ['playing','ended'])m.addEventListener(type,()=>window.__kokoroEvents.push({type,ms:Math.round(performance.now())}));}window.Worker=class extends Native{
       constructor(...args){super(...args);const start=performance.now();this.addEventListener('message',e=>window.__kokoroProbe.push({phase:e.data.progress??e.data.stage??(e.data.ok?'output':'unknown'),clip:e.data.request?.clip,segment:e.data.request?.segment,ms:Math.round(performance.now()-start)}));this.addEventListener('error',()=>window.__kokoroProbe.push({phase:'worker-error',ms:Math.round(performance.now()-start)}));this._rukoStarted=start;}
@@ -733,6 +735,8 @@ try{
     const warmMs=replay.event.ms-replayAt;
     assert.ok(warmMs<2000,'Warm cached playback exceeded 2 seconds: '+warmMs);
     console.log('Kokoro warm cached playback '+Math.round(warmMs)+' ms');
+    await expectPage('caches.open("ruko-public-reviewed-audio-v1").then(c=>c.keys()).then(k=>k.length>=3)','Reviewed audio did not persist in Cache Storage');
+    await expectPage('caches.open("ruko-verified-model-v1").then(c=>c.keys()).then(k=>k.length===2)','Pinned local assets did not persist in Cache Storage');
     await click('सलाह बंद करें');await expectPage(quiet,'Kokoro stop failed');
     await click('सलाह सुनिए / फिर सुनिए');await goView('report');
     await expectPage(quiet,'Navigation failed to cancel synthesis/playback');

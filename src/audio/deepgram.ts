@@ -75,9 +75,30 @@ export async function boundedCloud<T>(work:(signal:AbortSignal)=>Promise<T>,ms:n
 }
 /** Worker-local failover: one provider failure disables cloud for this worker.
  * Every subsequent sentence uses the already warm local engine. */
+export async function speechCloudAvailable(transport:typeof fetch=fetch,parent?:AbortSignal):Promise<boolean>{
+  const result=await boundedCloud(async signal=>{
+    const response=await transport('/api/tts/capabilities',{signal,redirect:'error',credentials:'omit',cache:'no-store'});
+    if(!response.ok||response.redirected||response.headers.get('content-length')!=='1'){void response.body?.cancel().catch(()=>{});return false;}
+    return (await response.text())==='1';
+  },500,parent);
+  return result===true;
+}
 export class DeepgramFirst{
   private mode:'unknown'|'available'|'off'='unknown';
   constructor(private readonly transport:typeof fetch=fetch){}
+  async available():Promise<boolean>{
+    if(this.mode==='unknown')this.mode=await speechCloudAvailable(this.transport)?'available':'off';
+    return this.mode==='available';
+  }
+  /** Read-only lookup. Never reserves or generates upstream audio. */
+  async cached(part:SpeechPart):Promise<ArrayBuffer|null>{
+    if(this.mode!=='available')return null;
+    return boundedCloud(async signal=>{
+      const response=await this.transport('/api/tts/cached',{signal,redirect:'error',credentials:'omit',cache:'no-store',method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(part)});
+      if(signal.aborted){void response.body?.cancel().catch(()=>{});return null;}
+      return readSpeechWav(response);
+    },350);
+  }
   async sentence(part:SpeechPart):Promise<ArrayBuffer|null>{
     if(this.mode==='off')return null;
     const wav=await boundedCloud(async signal=>{

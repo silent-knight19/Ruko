@@ -11,6 +11,8 @@ import { Baseline, Prevention, Reporting, Questions, Urgent, Verdict } from './G
 import { FamilyPreview, GeneralReporting } from './Handoffs';
 import { AUDIO_COPY } from '../content/audio';
 import { kokoroAssetsReady } from '../audio/availability';
+import { speechDevicePolicy } from '../audio/device-policy';
+import { speechCloudAvailable } from '../audio/deepgram';
 import { KokoroPlayback } from '../audio/kokoro-playback';
 import type { AudioStatus } from '../audio/controller';
 import type { ClipId } from '../content/contracts';
@@ -53,6 +55,8 @@ export function App() {
   const [canContinue,setCanContinue]=useState(false);
   const [audioStatus,setAudioStatus]=useState<AudioStatus>('idle');
   const [aiPanelEpoch,setAiPanelEpoch]=useState(0);
+  const [speechReady,setSpeechReady]=useState(kokoroAssetsReady);
+  const speechReadyRef=useRef(kokoroAssetsReady);
   const audioRef=useRef<KokoroPlayback|null>(null);
   const captureRef=useRef<SpeechCapture|null>(null);
   const captureToken=useRef<OperationToken|null>(null);
@@ -80,7 +84,7 @@ export function App() {
     if(next.playbackGeneration!==current.playbackGeneration){
       const plan=incidentAudioPlan(next);
       const token=playbackToken(next);
-      if(kokoroAssetsReady&&plan.length>0&&document.visibilityState==='visible'){
+      if(speechReadyRef.current&&plan.length>0&&document.visibilityState==='visible'){
         audioRef.current?.start(plan,()=>document.visibilityState==='visible'&&isCurrentPlayback(stateRef.current,token),token);
       }else if(event.type==='navigate'||event.type==='describe'&&next.description?.source!=='scenario'||(event.type==='set-call-status'||event.type==='enter-post-call')&&next.callStatus==='inactive')audioRef.current?.pauseForInput();
       else audioRef.current?.stop();
@@ -96,7 +100,7 @@ export function App() {
   const isResult=state.screen==='review-result'||state.screen==='action'||state.screen==='clarification';
   const isExample=state.description?.source==='scenario';
   const audioPreview=incidentAudioPlan({...state,callStatus:'inactive',visible:true,recognition:'idle',audioIntent:{kind:'playlist',origin:'explicit'}});
-  const audioAllowed=kokoroAssetsReady&&state.callStatus==='inactive'&&state.visible&&state.recognition==='idle'&&audioPreview.length>0;
+  const audioAllowed=speechReady&&state.callStatus==='inactive'&&state.visible&&state.recognition==='idle'&&audioPreview.length>0;
   const audioBusy=audioStatus==='loading'||audioStatus==='playing';
   const currentView=view==='questions'&&!isResult?'case':view;
   const onCase=currentView==='case';
@@ -122,7 +126,15 @@ export function App() {
     const media=new Audio();
     media.preload='none';
     audioRef.current=new KokoroPlayback(media,setAudioStatus,()=>new Worker(new URL('../audio/kokoro.worker.ts',import.meta.url),{type:'module'}));
-    if(kokoroAssetsReady&&document.visibilityState==='visible')audioRef.current.warmup();
+    const policy=speechDevicePolicy(navigator,kokoroAssetsReady,typeof WebAssembly!=='undefined',window.crossOriginIsolated);
+    const capabilityCheck=new AbortController();
+    speechReadyRef.current=policy.allowLocal;setSpeechReady(policy.allowLocal);
+    if(policy.prefer==='local'&&document.visibilityState==='visible')audioRef.current.warmup();
+    // Cloud-only builds and memory-constrained devices can play reviewed
+    // server audio without fetching Kokoro. Capability discovery is not synthesis.
+    if(!policy.allowLocal)void speechCloudAvailable(fetch,capabilityCheck.signal).then(ready=>{
+      if(!capabilityCheck.signal.aborted){speechReadyRef.current=ready;setSpeechReady(ready);}
+    });
     const factory=browserRecognitionFactory(window);
     // The adapter owns a single browser recognition instance at a time.
     // No getUserMedia, recording, uploads or third-party API is added.
@@ -167,7 +179,7 @@ export function App() {
     onVisibility();
     return ()=>{
       ownedContext.invalidate();
-      audioRef.current?.dispose();audioRef.current=null;
+      capabilityCheck.abort();audioRef.current?.dispose();audioRef.current=null;
       document.removeEventListener('visibilitychange',onVisibility);
       window.removeEventListener('pagehide',onPageHide);
       captureToken.current=null;
@@ -280,9 +292,9 @@ export function App() {
   const audioControls=showAudio?(<section className="audio-panel compact-audio" aria-label="आवाज़ में सलाह">
       {!entryView&&<p className="post-call-note">कॉल चालू हो तो पहले काटें।</p>}
       <button type="button" className="secondary" disabled={!audioAllowed} aria-describedby="audio-status"
-        onClick={()=>send({type:'replay'})}><Icon name="sound"/>{kokoroAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
+        onClick={()=>send({type:'replay'})}><Icon name="sound"/>{speechReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
       {audioBusy&&<button type="button" className="secondary" onClick={()=>send({type:'stop-audio'})}>सलाह बंद करें</button>}
-      <p id="audio-status" role="status">{!kokoroAssetsReady?'आवाज़ उपलब्ध नहीं है। लिखी सलाह पढ़ें।':
+      <p id="audio-status" role="status">{!speechReady?'आवाज़ उपलब्ध नहीं है। लिखी सलाह पढ़ें।':
         !audioAllowed?'माइक बंद होने पर सलाह सुनें।':
         audioStatus==='failed'?'आवाज़ नहीं चल सकी। फिर सुनिए या लिखी सलाह पढ़ें।':
         audioStatus==='loading'?'हिंदी आवाज़ तैयार हो रही है।':audioStatus==='playing'?'हिंदी सलाह चल रही है।':''}</p>
