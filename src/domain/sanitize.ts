@@ -73,13 +73,14 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
     }
   }
   // Explicit password assignments are secrets even when the value is not numeric.
-  const assigned=/(?:\b(?:password|passcode)\b|पासवर्ड)\s*(?:[:=]\s*|\bis\s+|है\s+)([^\s,;!?]+)/giu;
+  const assigned=/(?:\b(?:password|passcode)\b|पासवर्ड)\s*(?:[:=]\s*|\bis\s+|है\s+)(\S+)/giu;
   for(const m of text.matchAll(assigned)){
     const value=m[1];
-    if(value&&value!==MASK&&!value.startsWith('[')){
-      const start=m.index+m[0].length-value.length;
-      add(start,start+value.length,'banking-secret');
-    }
+    if(!value)continue;
+    const start=m.index+m[0].length-value.length;
+    // An existing placeholder is not a new secret. Otherwise redact the full
+    // assigned token, including internal punctuation and leading brackets.
+    if(!text.startsWith(MASK,start))add(start,start+value.length,'banking-secret');
   }
   for(const match of text.matchAll(HANDLE)) add(match.index,match.index+match[0].length,'identifier');
   for(const match of text.matchAll(DIAL)) add(match.index,match.index+match[0].length,'identifier','call forward '+MASK);

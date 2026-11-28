@@ -73,7 +73,9 @@ function harmFor(t:string,verified:boolean):Partial<Record<HarmKind,HarmHint>>{
   else if(disclosed&&SECRET.test(t)&&!/\b(?:delivery|order|parcel)\s+(?:otp|code)\b/iu.test(t))result.credential=hint(true);
   else if(disclosed&&genericCode)result.credential=hint(false,false,true);
   const installed=/\b(?:installed|install made|install करवाया|screen share did|screen shared|already installed|app install made)\b/iu.test(t);
-  if(installed&&DEVICE.test(t)&&!verified&&!/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))result.device=hint(true);
+  const suspiciousInstallation=/\b(?:apk|anydesk|teamviewer|screen share|screen shared|screen sharing|remote control|suspect|suspicious|unknown caller)\b/iu.test(t)||
+    /\b(?:caller|they|officer)\b.{0,35}\b(?:made|asked|told)\b/iu.test(t);
+  if(installed&&DEVICE.test(t)&&suspiciousInstallation&&!verified&&!/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))result.device=hint(true);
   if(FORWARD.test(t)&&/\b(?:already enabled|enabled|activated)\b/iu.test(t)&&!NEG.test(t))result.forwarding=hint(true);
   return result;
 }
@@ -130,7 +132,8 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     }
     if(DEVICE.test(t)){
       playbooks.add('DEVICE');
-      const request=(DEMAND.test(t)||/\b(?:install|share screen)\b/iu.test(t))&&/\b(?:install|screen share|screen sharing|remote control|share screen|made)\b/iu.test(t)&&
+      const userInitiated=/^\s*(?:i|we|user)\s+(?:asked|requested|decided|chose|install|share)\b/iu.test(t)&&!unsolicited;
+      const request=!userInitiated&&(DEMAND.test(t)||callerContext)&&/\b(?:install|screen share|screen sharing|remote control|share screen|made)\b/iu.test(t)&&
         !/\b(?:not|dont|don't|never)\b.{0,18}\b(?:install|share)\b/iu.test(t)&&!verifiedClause;
       if(request){device=true;deviceContext=true;add('suspicious-app',span);if(/(?:\bapk\b|\.apk)/iu.test(t))apk=true;if(/anydesk|teamviewer|screen share|screen sharing|remote control|share screen/iu.test(t))add('remote-control',span);
         if((p||/\b(?:transfer money|safe account|payment)\b/iu.test(t))&&(thr||a))linked=true;}

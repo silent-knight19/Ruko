@@ -290,3 +290,18 @@ describe('final review regression: caller attribution and explicit secret assign
     expect(d.masks.every(m=>d.text.slice(m.span.start,m.span.end)===MASK)).toBe(true);
   });
 });
+
+describe('final boundary cases: password punctuation and ordinary app use',()=>{
+  it.each(['abc!suffix','[synthetic]value','prefix?tail;part','synthetic@value'] as const)('masks the complete assigned password token %s',value=>{
+    const d=sanitize('Bank password: '+value);
+    expect(d.text).toBe('Bank password: '+MASK);
+    expect(d.masks).toEqual([{kind:'banking-secret',span:{start:'Bank password: '.length,end:d.text.length}}]);
+    expect(sanitize(d.text,d)).toEqual(d);
+  });
+  it('an ordinary user-initiated app installation is not suspicious or a device compromise',()=>{
+    const {result,guidance}=guide('I installed an app');
+    expect(result.risk).toBe('UNCLEAR');
+    expect(guidance.harm.modules).toEqual([]);
+    expect(guide('I install an app').result.risk).toBe('UNCLEAR');
+  });
+});
