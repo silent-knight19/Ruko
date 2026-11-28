@@ -343,3 +343,7 @@ button.dialog-close { width:48px; min-width:48px; min-height:48px; font-size:1.5
 .stat-bar i{display:block;height:100%;background:#347363;border-radius:6px}
 .stat-limit{padding:.75rem;border-inline-start:4px solid #758c80;background:#eef3ef;color:#243d33}
 .stat-topic a{display:inline-block;min-height:44px;overflow-wrap:anywhere}
+
+.public-research{border-color:#b8cec2;min-width:0;overflow-wrap:anywhere}
+.public-research .stat-topic{margin-top:1rem}
+.public-research h4{font-size:1.15rem;line-height:1.5}

@@ -83,10 +83,10 @@ export function FamilyPreview({trustedDevice=false,example=false,expanded=false,
       {includeNarrative&&<p role="status">कुछ निजी जानकारी छिपाई गई हो सकती है, लेकिन सब छिपने की गारंटी नहीं। संदेश पढ़ें; नाम, पता, नंबर या गोपनीय जानकारी हो तो विकल्प हटाएँ।</p>}
     </>}
     {detailed?<pre className="family-message share-report" data-family-preview>{report}</pre>:<p className="family-message" data-family-preview>{report}</p>}
-    <p>{detailed?'संदेश कॉपी करें, WhatsApp में व्यक्ति चुनें और वहाँ चिपकाएँ। नाम और उम्र चाहें तो वहीं जोड़ें।':'WhatsApp में भरोसेमंद व्यक्ति चुनकर खुद भेजें।'} Ruko संदेश नहीं भेजता।</p>
+    <p>{detailed?'पहले पूरा संदेश कॉपी करें। फिर WhatsApp खोलें, व्यक्ति चुनें और संदेश बॉक्स में चिपकाएँ। नाम और उम्र चाहें तो वहीं जोड़ें।':'WhatsApp में भरोसेमंद व्यक्ति चुनकर खुद भेजें।'} Ruko संदेश नहीं भेजता।</p>
     <div className="family-actions">{detailed?<><button type="button" className="primary" data-handoff-copy="family" onClick={()=>void copy()}>पूरा संदेश कॉपी करें</button>
       {typeof navigator!=='undefined'&&typeof navigator.share==='function'&&<button type="button" className="secondary" data-handoff-copy="family-share" onClick={()=>void share()}>संदेश साझा करें</button>}
-      <a className="handoff-link" data-handoff="family" href={HANDOFF.family} target="_blank" rel="noopener noreferrer"><Icon name="family"/>WhatsApp खोलें / कॉपी किया संदेश चिपकाएँ</a>
+      <a className="handoff-link" data-handoff="family" href="https://wa.me/" target="_blank" rel="noopener noreferrer"><Icon name="family"/>WhatsApp खोलें / पूरा संदेश चिपकाएँ</a>
       <p className="status" data-copy-status="family" role="status">{status}</p></>:<><OfficialLink destination="family"/><div><CopyButton id="family"/></div></>}</div></>;
   return expanded?<section className="panel support-panel" aria-labelledby="family-title"><h2 id="family-title"><Icon name="family"/> किसी भरोसेमंद व्यक्ति से मदद लें</h2><p>भेजने से पहले संदेश पढ़ें।</p>{content}</section>:
     <details className="panel support-panel"><summary><Icon name="family"/>परिवार को बताइए</summary>{content}</details>;

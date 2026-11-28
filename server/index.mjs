@@ -4,6 +4,8 @@ import { TextDecoder } from 'node:util';
 import fixture from '../tests/fixtures/context-eval-v1.json';
 import { createContextService } from './context-service';
 import { createTtsService } from './tts-service';
+import { createResearchService } from './research-service';
+import { isResearchTopic } from '../src/content/public-research';
 import { MAX_WAV_BYTES } from '../src/audio/deepgram';
 import { open, readFile, stat, writeFile, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -24,12 +26,31 @@ const speechCache={
     finally{await unlink(temp).catch(()=>{});}
   },
 };
+const researchDir='/var/lib/ruko/research-cache';
+const researchStorage={
+  async read(topic){
+    if(!isResearchTopic(topic))throw Error('Invalid topic');
+    try{const path=researchDir+'/'+topic+'.json';const info=await stat(path);if(!info.isFile()||info.size>32768)return null;return JSON.parse(await readFile(path,'utf8'));}
+    catch(e){if(e.code==='ENOENT')return null;throw e;}
+  },
+  async reserve(topic,week){
+    if(!isResearchTopic(topic)||!Number.isSafeInteger(week)||week<0)throw Error('Invalid reservation');
+    try{const file=await open(researchDir+'/'+topic+'.'+week+'.attempt','wx',0o600);await file.close();return true;}catch(e){if(e.code==='EEXIST')return false;throw e;}
+  },
+  async put(topic,data){
+    if(!isResearchTopic(topic))throw Error('Invalid topic');
+    const target=researchDir+'/'+topic+'.json',temp=target+'.'+randomUUID()+'.tmp';
+    try{await writeFile(temp,JSON.stringify(data),{flag:'wx',mode:0o600});await rename(temp,target);}
+    finally{await unlink(temp).catch(()=>{});}
+  },
+};
 const MAX_BYTES=8192;
 const origin=process.env.RUKO_AI_ORIGIN||'http://localhost:3001';
 const url=new URL(origin);
 if(url.origin!==origin||url.protocol!=='http:'||!['localhost','127.0.0.1'].includes(url.hostname)||!url.port)throw Error('Invalid local origin');
 const key=name=>{const k=process.env[name]||'';return /^[!-~]{1,512}$/.test(k)?k:'';};
 const service=createContextService({enabled:process.env.RUKO_AI_ENABLE==='1',keys:{groq:key('GROQ_API_KEY'),gemini:key('GEMINI_API_KEY')},groqZdrConfirmed:process.env.RUKO_GROQ_ZDR_CONFIRMED==='1',syntheticFixtures:fixture.cases.map(c=>c.input)});
+const research=createResearchService({enabled:process.env.RUKO_WEB_RESEARCH_ENABLE==='1',key:process.env.RUKO_WEB_SEARCH_ENABLE==='1'?key('GROQ_API_KEY'):'',storage:researchStorage});
 const tts=createTtsService({enabled:process.env.RUKO_DEEPGRAM_TTS_ENABLE==='1',key:key('DEEPGRAM_API_KEY'),cache:speechCache});
 function respond(res,status,body){
   if(res.destroyed||res.writableEnded)return;
@@ -81,6 +102,19 @@ const server=createServer({maxHeaderSize:8192,headersTimeout:5000,requestTimeout
       if(!wav){error(res,cacheOnly?404:503,'unavailable');return;}
       res.writeHead(200,{'content-type':'audio/wav','content-length':wav.byteLength,'cache-control':'no-store','x-content-type-options':'nosniff'});
       res.end(Buffer.from(wav));return;
+    }
+    if(req.url==='/api/research/topic'){
+      if(req.method!=='POST'){error(res,405,'invalid');return;}
+      if(headers.origin!==origin){error(res,403,'blocked');return;}
+      if(typeof headers['content-type']!=='string'||!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(headers['content-type'])||headers['content-encoding']!==undefined){error(res,415,'invalid');return;}
+      const parsed=await readBody(req);
+      if(parsed.status!==200){error(res,parsed.status,'invalid');return;}
+      const v=parsed.value;
+      if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==1||!isResearchTopic(v.topic)){error(res,400,'invalid');return;}
+      if(disconnected.signal.aborted)return;
+      const result=await research.run(v.topic);
+      if(!disconnected.signal.aborted){if(result)respond(res,200,result);else error(res,503,'unavailable');}
+      return;
     }
     if(req.url==='/api/context/capabilities'){
       if(req.method!=='GET'){error(res,405,'invalid');return;}

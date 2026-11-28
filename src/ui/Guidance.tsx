@@ -10,6 +10,7 @@ import { scamWarningScore,reportEvidence,TOPIC_DETAIL,PLAYBOOK_CONTEXT } from '.
 import { incidentGuidance } from '../app/incident';
 import { caseStatistics } from '../content/scam-statistics';
 import { ScamStatistics } from './ScamStatistics';
+import { PublicResearchPanel } from './PublicResearchPanel';
 import { effectiveAnalysis, revisionToken } from '../app/incident';
 import type { IncidentEvent, IncidentState } from '../app/incident';
 import { ActionList, ReportingEligibilityPanel, GeneralReporting } from './Handoffs';
@@ -86,6 +87,7 @@ export function AssessmentBreakdown({state}:{state:IncidentState}){
       {guidance.harm.modules.length>0&&<p>नुकसान की मदद ऊपर है। स्कोर की परवाह किए बिना पहले जरूरी सुरक्षा कदम उठाएँ।</p>}
     </details>
     <ScamStatistics rows={stats} expanded={possible}/>
+    <PublicResearchPanel topic={possible&&analysis.playbooks.includes('DIGITAL_ARREST')?'digital-arrest':possible&&analysis.playbooks.includes('BANK_KYC')?'bank-kyc':possible&&analysis.evidence.some(e=>e.indicator==='suspicious-link')?'phishing':'national'}/>
     <details><summary>5. आगे के लिए क्या याद रखें?</summary><p>संदिग्ध संदेश और कॉल की तारीख जैसी जरूरी जानकारी सुरक्षित रखें। पैसे कटे हों तो बैंक और 1930 से तुरंत संपर्क करें। किसी भरोसेमंद व्यक्ति से मदद ले सकते हैं। किसी मददगार को OTP, PIN, पासवर्ड या फोन का नियंत्रण न दें।</p></details>
   </section>;
 }

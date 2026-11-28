@@ -495,7 +495,7 @@ try{
   assert.equal(await evaluate('Boolean(document.querySelector("[data-reporting], [data-handoff=chakshu]"))'),false);
   await click('परिवार को बताइए');
   const family=await evaluate('(()=>{const a=document.querySelector("[data-handoff=family]");return {origin:new URL(a.href).origin,path:new URL(a.href).pathname,keys:[...new URL(a.href).searchParams.keys()],message:new URL(a.href).searchParams.get("text"),preview:document.querySelector("[data-family-preview]").textContent};})()');
-  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,['text']);
+  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,[]);assert.equal(family.message,null,'Detailed handoff must not prefill the old generic message');
   assert.notEqual(family.message,family.preview,'Detailed incident must never enter WhatsApp URL');
   assert.ok(family.preview.includes('*1. संक्षिप्त आकलन*')&&family.preview.includes('*7. आपसे अनुरोध*')&&family.preview.includes('1930'),'Structured case preview missing');
   assert.ok(!family.preview.includes('An unauthorized debit occurred'),'Narrative included without permission');
@@ -513,6 +513,7 @@ try{
   await clickSelector('[data-handoff-copy=family]');
   await expectPage('window.__rukoCopied.length===3&&document.querySelector("[data-copy-status=family]").textContent.includes("कॉपी हो गया")','Copy preview failed');
   assert.deepEqual(await evaluate('window.__rukoCopied'),['1930',await evaluate('document.querySelector("[data-report-script]").textContent'),family.preview]);
+  assert.ok((await evaluate('window.__rukoCopied[2]')).includes('*8. भारत में धोखाधड़ी का संदर्भ'),'Copied report lost the statistics section');
   await evaluate('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("denied");}}}); true');
   await clickSelector('[data-handoff-copy=family]');
   await expectPage('document.querySelector("[data-copy-status=family]").textContent.includes("कॉपी नहीं हो सका")','Clipboard rejection fallback missing');
