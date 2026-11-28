@@ -5,6 +5,7 @@ import type { HarmKind } from '../domain/types';
 import { scamWarningScore,INDICATOR_REASON,TOPIC_DETAIL } from '../domain/assessment-report';
 import { ACTION_COPY,INDICATOR,VERDICT,HEADLINE,RISK_QUESTION,LINK_ADVICE,FAMILY_MESSAGE } from './hindi';
 import { sanitize } from '../domain/sanitize';
+import { statsSummary } from './scam-statistics';
 
 const LABEL:Record<HarmKind,string>={loss:'पैसे भेजे या खाते से कटे',credential:'बैंक की गोपनीय जानकारी साझा की',device:'संदिग्ध ऐप या स्क्रीन शेयर',forwarding:'कॉल फॉरवर्डिंग'};
 const clean=(text:string)=>sanitize(text).text.replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/(?:https?:\/\/|www\.)\S+/giu,'[लिंक हटाया गया]').trim().slice(0,1200);
@@ -47,6 +48,8 @@ export function buildHelpReport(state:IncidentState,includeNarrative=false):stri
     ...(a?.clarification?[RISK_QUESTION[a.clarification]]:[]),
     '*7. आपसे अनुरोध*',
     'कृपया मुझसे सीधे बात करें और बैंक या सरकारी सेवा के अपने आधिकारिक संपर्क से जाँचने में मदद करें। नाम, उम्र या अतिरिक्त जानकारी जरूरत होने पर मैं खुद बताऊँगा/बताऊँगी।',
+    '*8. भारत में धोखाधड़ी का संदर्भ (इस मामले का प्रमाण नहीं)*',
+    ...statsSummary(a,d?.context?.confirmedLink===true),
     'नोट: यह Ruko का प्रारंभिक सुरक्षा आकलन है, सरकारी शिकायत या धोखे का पक्का प्रमाण नहीं। स्कोर संकेतों का स्तर है, प्रतिशत संभावना नहीं। OTP, PIN, पासवर्ड या पैसे किसी मददगार को न दें।',
   ];
   return text.join('\n\n');

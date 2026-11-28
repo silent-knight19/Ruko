@@ -6,8 +6,11 @@ import type { ActionId } from '../content/contracts';
 import type { Guidance } from '../domain/guidance';
 import type { HarmKind, QuestionAnswer, Risk } from '../domain/types';
 import { analyze } from '../domain/analyze';
-import { scamWarningScore,reportEvidence,TOPIC_DETAIL } from '../domain/assessment-report';
+import { scamWarningScore,reportEvidence,TOPIC_DETAIL,PLAYBOOK_CONTEXT } from '../domain/assessment-report';
 import { incidentGuidance } from '../app/incident';
+import { caseStatistics } from '../content/scam-statistics';
+import { ScamStatistics } from './ScamStatistics';
+import { PublicResearchPanel } from './PublicResearchPanel';
 import { effectiveAnalysis, revisionToken } from '../app/incident';
 import type { IncidentEvent, IncidentState } from '../app/incident';
 import { ActionList, ReportingEligibilityPanel, GeneralReporting } from './Handoffs';
@@ -34,9 +37,9 @@ export function Verdict({state}:{state:IncidentState}) {
   const score=scamWarningScore(risk),evidence=reportEvidence(d.analysis,d.sanitized.text,d.clarification);
   return <section className={'panel verdict '+risk.toLowerCase()} aria-labelledby="result-title" data-verdict={risk}>
     {!d.confirmed&&<p className="section-kicker">प्रारंभिक आकलन</p>}
-    <h2 id="result-title" tabIndex={-1}>{risk==='UNCLEAR'?'अभी तय नहीं कर पाए।':VERDICT[risk]}</h2>
+    <h2 id="result-title" tabIndex={-1}>{risk==='UNCLEAR'?'स्पष्ट धोखाधड़ी की पुष्टि नहीं हुई।':VERDICT[risk]}</h2>
     <div className="score-card" data-warning-score={score??'insufficient'}>
-      <div><p className="section-kicker">धोखे के संकेतों का स्कोर</p><p className="score-number">{score===null?'पर्याप्त जानकारी नहीं':<>{score}<span> / 10</span></>}</p></div>
+      <div><p className="section-kicker">स्थानीय जाँच का स्कोर</p><p className="score-number">{score===null?'अभी स्कोर तय नहीं':<>{score}<span> / 10</span></>}</p></div>
       {score!==null&&<div className="score-track" aria-hidden="true">{Array.from({length:10},(_,i)=><span key={i} className={i<score?'filled':''}/>)}</div>}
       <p>यह संकेतों का स्तर है, धोखे की प्रतिशत संभावना या पक्का फैसला नहीं।</p>
       <details><summary>स्कोर कैसे तय हुआ?</summary><p>गंभीर संकेत: 9/10। संभावित धोखा: 6/10। अपर्याप्त जानकारी: स्कोर नहीं। कोई भी स्कोर व्यक्ति की पहचान या सुरक्षा की पुष्टि नहीं करता।</p></details>
@@ -53,23 +56,39 @@ export function Verdict({state}:{state:IncidentState}) {
 export function AssessmentBreakdown({state}:{state:IncidentState}){
   const d=state.description;if(!d)return null;
   const analysis=effectiveAnalysis(state)??d.analysis,guidance=incidentGuidance(state),evidence=reportEvidence(d.analysis,d.sanitized.text,d.clarification);
+  const stats=caseStatistics(analysis,d.context?.confirmedLink===true);
+  const possible=analysis.risk!=='UNCLEAR';
   return <section className="panel assessment-breakdown" data-assessment-detail aria-labelledby="analysis-title">
-    <h2 id="analysis-title">विस्तृत विश्लेषण</h2>
-    <details open><summary>क्या हुआ हो सकता है?</summary>
-      {analysis.playbooks.length?analysis.playbooks.map(p=><div className="report-topic" key={p}><h3>{TOPIC_DETAIL[p].title}</h3><p>{TOPIC_DETAIL[p].explanation}</p></div>):<p>अभी किसी खास तरह के धोखे की पहचान नहीं हो सकी है।</p>}
-      <p>ये संभावित तरीके हैं, आपके मामले में इनका होना साबित नहीं हुआ है।</p>
-    </details>
-    <details open><summary>कौन से संकेत मिले और क्यों महत्वपूर्ण हैं?</summary>
+    <p className="section-kicker">आपके मामले की जानकारी</p>
+    <h2 id="analysis-title">विस्तृत सुरक्षा रिपोर्ट</h2>
+    <div className="report-summary" data-report-summary><h3>एक नज़र में</h3>
+      <p>{possible?'आपके विवरण में ऐसे संकेत मिले हैं जिन पर सावधानी जरूरी है।':'अभी धोखाधड़ी का स्पष्ट निष्कर्ष नहीं निकला है। सामान्य बैंक या सेवा संबंधी सूचना भी संभव है।'}</p>
+      <p>{guidance.harm.modules.length?'नुकसान से जुड़ी जरूरी सहायता ऊपर दी गई है; पहले उसका पालन करें।':'कोई जरूरी नुकसान-मार्ग अभी नहीं चुना गया है; इसका अर्थ यह नहीं कि नुकसान नहीं हुआ। जरूरी सवालों में पुष्टि करें।'}</p>
+    </div>
+    <details open><summary>1. आपके मामले में कौन से संकेत मिले?</summary>
       {evidence.length?<ul className="analysis-signals">{evidence.map(e=><li key={e.indicator}><h3>{INDICATOR[e.indicator]}</h3>{e.clarified?<p>आपके अतिरिक्त जवाब से</p>:e.quote&&<p className="evidence-quote">“{e.quote}”</p>}<p>{e.reason}</p></li>)}</ul>:<p>विवरण से कोई स्पष्ट संकेत नहीं मिला। इसका अर्थ सुरक्षित होना नहीं है।</p>}
       {d.context?.confirmedLink&&<p><strong>आपके जवाब से पुष्ट संकेत:</strong> भेजा हुआ लिंक खोलने का निर्देश। उसे स्वतंत्र रूप से जाँचें।</p>}
     </details>
-    <details open><summary>क्या अभी पता नहीं है?</summary>
+    <details open><summary>2. क्या हुआ हो सकता है? यह कैसे काम करता है?</summary>
+      {!possible&&<p>नीचे की जानकारी केवल संभावित संबंधित विषय समझने के लिए है; इसे आपके कॉल पर आरोप न समझें।</p>}
+      {analysis.playbooks.length?analysis.playbooks.map(p=><article className="report-topic" key={p}><h3>{TOPIC_DETAIL[p].title}</h3><p>{TOPIC_DETAIL[p].explanation}</p>
+        <h4>इस तरह के धोखे का सामान्य तरीका</h4><ol className="report-pattern">{PLAYBOOK_CONTEXT[p].pattern.map(step=><li key={step}>{step}</li>)}</ol>
+        <p><strong>सामान्य और संदिग्ध संपर्क में अंतर:</strong> {PLAYBOOK_CONTEXT[p].distinction}</p></article>):<p>अभी किसी खास तरह के धोखे की पहचान नहीं हो सकी है।</p>}
+      <p>ये सामान्य संभावनाएँ हैं; आपके मामले में इनका होना साबित नहीं हुआ है।</p>
+    </details>
+    <details open><summary>3. स्वतंत्र रूप से कैसे जाँचें?</summary>
+      {analysis.playbooks.length?<ul>{analysis.playbooks.map(p=><li key={p}>{PLAYBOOK_CONTEXT[p].check}</li>)}</ul>:<p>{PLAYBOOK_CONTEXT.GENERIC.check}</p>}
+      <p>फोन करने वाले के दिए नंबर, लिंक या भुगतान निर्देश पर भरोसा करने से पहले अपनी आधिकारिक सेवा से पुष्टि करें।</p>
+    </details>
+    <details open><summary>4. क्या अभी पता नहीं है?</summary>
       <p>कॉल करने वाले की असली पहचान और उसके दावे की स्वतंत्र पुष्टि नहीं हुई है।</p>
       {analysis.clarification&&<p>{RISK_QUESTION[analysis.clarification]}</p>}
       {guidance.harm.questions.filter(k=>state.answers[k]==='unanswered'||state.answers[k]==='unknown').length>0&&<p>नुकसान या जानकारी साझा करने से जुड़े कुछ जवाब अभी स्पष्ट नहीं हैं। जरूरी सवाल देखकर जानकारी सुधार सकते हैं।</p>}
       {guidance.harm.modules.length>0&&<p>नुकसान की मदद ऊपर है। स्कोर की परवाह किए बिना पहले जरूरी सुरक्षा कदम उठाएँ।</p>}
     </details>
-    <details><summary>अगली बार कैसे पहचानें?</summary><p>अचानक आए कॉल या संदेश में दिए नंबर, लिंक और भुगतान की माँग की जाँच अपने आधिकारिक संपर्क से करें। परिवार के किसी भरोसेमंद व्यक्ति से बात करें।</p></details>
+    <ScamStatistics rows={stats} expanded={possible}/>
+    <PublicResearchPanel topic={possible&&analysis.playbooks.includes('DIGITAL_ARREST')?'digital-arrest':possible&&analysis.playbooks.includes('BANK_KYC')?'bank-kyc':possible&&analysis.evidence.some(e=>e.indicator==='suspicious-link')?'phishing':'national'}/>
+    <details><summary>5. आगे के लिए क्या याद रखें?</summary><p>संदिग्ध संदेश और कॉल की तारीख जैसी जरूरी जानकारी सुरक्षित रखें। पैसे कटे हों तो बैंक और 1930 से तुरंत संपर्क करें। किसी भरोसेमंद व्यक्ति से मदद ले सकते हैं। किसी मददगार को OTP, PIN, पासवर्ड या फोन का नियंत्रण न दें।</p></details>
   </section>;
 }
 function AnswerButtons({value,onAnswer,correction=false}:{value?:QuestionAnswer;onAnswer:(a:QuestionAnswer)=>void;correction?:boolean}) {

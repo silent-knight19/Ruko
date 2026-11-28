@@ -10,6 +10,8 @@ import type { QuestionAnswer } from '../domain/types';
 import { ANSWER,INDICATOR } from '../content/hindi';
 import { suggestedFindings,aiWarningIndex } from '../ai/findings';
 import { suggestedScamGuide } from '../ai/guide';
+import { guideStatistics } from '../content/scam-statistics';
+import { ScamStatistics } from './ScamStatistics';
 import type { ScamGuide } from '../content/scam-library';
 type Phase='idle'|'checking'|'preview'|'pending'|'proposal'|'done'|'unavailable'|'cancelled';
 const NAME:Record<Provider,string>={groq:'Groq',gemini:'Gemini'};
@@ -22,6 +24,7 @@ export function ContextAssist({state,current,owner,dispatch,liveOnly=false,prima
   const [notice,setNotice]=useState('');
   const [suggestion,setSuggestion]=useState<ScamGuide|undefined>(undefined);
   const [findings,setFindings]=useState<ReturnType<typeof suggestedFindings>>([]);
+  const [noDetectedRequests,setNoDetectedRequests]=useState(false);
   const operation=useRef<ContextToken|null>(null);
   const proposalHeading=useRef<HTMLHeadingElement>(null);
   const clearPreview=()=>{setPreview([]);setProviders([]);setSelection([]);};
@@ -32,11 +35,11 @@ export function ContextAssist({state,current,owner,dispatch,liveOnly=false,prima
     clearPreview();setNotice(message);setPhase(next);
   }
   async function open(){
-    setSuggestion(undefined);setFindings([]);
+    setSuggestion(undefined);setFindings([]);setNoDetectedRequests(false);
     const now=current();
     if(!canUseContext(now)||document.visibilityState!=='visible'||!now.description)return;
     const clauses=preparePreview(now.description.sanitized);
-    if(!clauses){finish('unavailable','यह विवरण AI को भेजने योग्य नहीं है। ऊपर की सलाह उपलब्ध है।');return;}
+    if(!clauses){finish('unavailable','विवरण लंबा है या इसमें निजी जानकारी हो सकती है। विवरण सुधारकर छोटे वाक्यों में दोबारा जाँचें। स्थानीय सलाह उपलब्ध है।');return;}
     const active=owner.open(revisionToken(now));
     if(!active){finish('unavailable','इस विवरण की AI जाँच सीमा पूरी हुई। ऊपर की सलाह अपनाएँ।');return;}
     operation.current=active.token;setPhase('checking');
@@ -65,6 +68,7 @@ export function ContextAssist({state,current,owner,dispatch,liveOnly=false,prima
     const d=current().description;
     if(!d)return;
     setFindings(suggestedFindings(result.extraction,snapshot));
+    setNoDetectedRequests(d.analysis.risk==='UNCLEAR'&&result.extraction.candidates.every(c=>c.assertion==='NEGATED'||c.assertion==='PROTECTIVE'||c.assertion==='QUOTED_EDUCATIONAL'));
     const decision=mergeContext(d.analysis,result.extraction,snapshot,{urgent:false,questionUsed:Boolean(d.clarification||d.context?.questionUsed)});
     if(decision.question==='link-request'){
       dispatch({type:'offer-context-link',token:revisionToken(current())});
@@ -84,7 +88,7 @@ export function ContextAssist({state,current,owner,dispatch,liveOnly=false,prima
     if(operation.current)owner.cancel(operation.current);
     operation.current=null;finish('cancelled','AI जाँच रद्द की गई। स्थानीय सलाह उपलब्ध है।');
   }
-  const aiScore=aiWarningIndex(findings);
+  const aiScore=aiWarningIndex(findings)??(noDetectedRequests?0:null);
   const orders:readonly Provider[][]=providers.length===2?[[providers[0]!] ,[providers[1]!],[providers[0]!,providers[1]!],[providers[1]!,providers[0]!]]:providers.map(p=>[p]);
   return <section className="panel context-panel" data-ai-phase={phase} aria-labelledby="context-title">
     <h2 id="context-title">{primary?'AI से मामले की विस्तृत जाँच':'अतिरिक्त AI संदर्भ जाँच'}</h2>
@@ -104,10 +108,11 @@ export function ContextAssist({state,current,owner,dispatch,liveOnly=false,prima
     {phase==='proposal'&&<><h3 ref={proposalHeading} tabIndex={-1}>{LINK_QUESTION}</h3><div className="choices">{(['yes','no','unknown'] as const).map(v=><button type="button" key={v} data-ai-answer={v} onClick={()=>answer(v)}>{ANSWER[v]}</button>)}</div></>}
     {['checking','preview','pending','proposal'].includes(phase)&&<button type="button" className="secondary" data-ai-cancel onClick={cancel}>बिना AI के जारी रखें</button>}
     {notice&&<p role="status" data-ai-notice>{notice}</p>}
-    {(phase==='done'||phase==='proposal')&&<div data-ai-detailed-report className="ai-detailed-report"><h3>AI ने क्या पाया?</h3>{aiScore!==null&&<div className="score-card" data-ai-warning-score={aiScore}><p className="section-kicker">AI के संभावित संकेतों का स्कोर</p><p className="score-number">{aiScore}<span> / 10</span></p><p>AI के सुझाए संकेत अभी अपुष्ट हैं। यह धोखे की प्रमाणित संभावना नहीं है।</p></div>}
+    {(phase==='done'||phase==='proposal')&&<div data-ai-detailed-report className="ai-detailed-report"><h3>AI ने क्या पाया?</h3>{aiScore!==null&&<div className="score-card" data-ai-warning-score={aiScore}><p className="section-kicker">AI के संभावित संकेतों का स्कोर</p><p className="score-number">{aiScore}<span> / 10</span></p><p>{aiScore===0?'AI को भेजे गए विवरण में स्पष्ट धोखाधड़ी की माँग नहीं मिली। यह सुरक्षित होने का प्रमाण नहीं है; बैंक की पहचान स्वतंत्र रूप से जाँचें।':'AI के सुझाए संकेत अभी अपुष्ट हैं। यह धोखे की प्रमाणित संभावना नहीं है।'}</p></div>}
       {findings.length?<><p>नीचे संभावित संकेत हैं, पुष्ट तथ्य नहीं। ये अपने आप आपका स्कोर या जरूरी मदद नहीं बदलते।</p><ul className="analysis-signals">{findings.map(f=><li key={f.indicator}><h3>{INDICATOR[f.indicator]}</h3><p className="evidence-quote">“{f.quote}”</p><p>{f.reason}</p></li>)}</ul></>:<p>दिए गए विवरण से कोई नया स्पष्ट संकेत नहीं मिला। इसका अर्थ सुरक्षित होना नहीं है।</p>}
       <p>AI ने कॉल करने वाले की पहचान या आपके बैंक खाते की जाँच नहीं की है।</p></div>}
     {phase==='done'&&suggestion&&<div className="cached-answer panel" data-ai-suggested-guide={suggestion.id}><h3>{suggestion.title}</h3><p>AI द्वारा सुझाया गया संबंधित विषय। यह सामान्य जानकारी है, पक्का आकलन नहीं।</p><p>{suggestion.explanation}</p><ol className="guide-steps">{suggestion.steps.map(step=><li key={step}>{step}</li>)}</ol></div>}
+    {phase==='done'&&suggestion&&<ScamStatistics rows={guideStatistics(suggestion.id)} national={false}/>}
     {state.description?.context?.questionUsed&&phase==='idle'&&<p>इस विवरण के लिए अतिरिक्त सवाल पहले दिखाया जा चुका है।</p>}
   </section>;
 }

@@ -113,3 +113,21 @@ describe('provider-neutral context validation',()=>{
       expect(mergeContext(neutral,{version:'1',candidates:[{...candidate,assertion}]},clauses,gate,'yes').risk).toBe('UNCLEAR');
   });
 });
+
+describe('Hindi natural speech preview',()=>{
+  const genuine='मुझे आज मेरे बैंक से फोन आया था। बैंक के कर्मचारी ने बताया कि मेरे बचत खाते की केवाईसी अपडेट करने का समय आ गया है। उन्होंने कहा कि मैं अपनी सुविधा के अनुसार बैंक की नजदीकी शाखा में जाकर केवाईसी अपडेट करवा सकता हूँ। उन्होंने मुझसे कोई ओटीपी, पिन, पासवर्ड या बैंक खाते की गोपनीय जानकारी नहीं माँगी। उन्होंने कोई लिंक भी नहीं भेजा और न ही पैसे देने के लिए कहा। उन्होंने यह भी बताया कि मैं बैंक के आधिकारिक ग्राहक सेवा नंबर पर फोन करके इस जानकारी की पुष्टि कर सकता हूँ।';
+  it('preserves Hindi sentences, including explicit negation, in an approved preview',()=>{
+    const preview=preparePreview(sanitize(genuine));
+    expect(preview).not.toBeNull();
+    expect(preview).toHaveLength(6);
+    expect(preview?.map(c=>c.text).join(' ')).toContain('नहीं माँगी');
+    expect(validateApprovedClauses(preview)).toEqual(preview);
+    expect(analyzeText(genuine).risk).toBe('UNCLEAR');
+  });
+  it('accepts a bounded long unpunctuated transcript, but never silently truncates',()=>{
+    const text='बैंक से कॉल आया और शाखा जाने को कहा '.repeat(18).trim();
+    expect(text.length).toBeGreaterThan(400);
+    expect(preparePreview(sanitize(text))?.[0]?.text).toBe(text);
+    expect(preparePreview(sanitize(text.repeat(4)))).toBeNull();
+  });
+});

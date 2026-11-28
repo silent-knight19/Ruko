@@ -23,7 +23,8 @@ describe('provider adapters use fixed, private, bounded protocol',()=>{
     expect(url).toBe(ENDPOINTS.groq);expect(init?.redirect).toBe('error');
     expect(init?.headers).toMatchObject({authorization:'Bearer fake-groq-key'});
     const body=JSON.parse(String(init?.body));
-    expect(body.model).toBe(MODEL_IDS.groq);expect(body.max_completion_tokens).toBe(700);
+    expect(MODEL_IDS.groq).toBe('openai/gpt-oss-120b');expect(body.model).toBe(MODEL_IDS.groq);expect(body.max_completion_tokens).toBe(1200);
+    expect(body.reasoning_effort).toBe('medium');expect(body.include_reasoning).toBe(false);
     expect(JSON.parse(body.messages[1].content)).toEqual({clauses});
     expect(body.tools).toBeUndefined();expect(String(init?.body)).not.toContain('fake-groq-key');
   });

@@ -34,7 +34,7 @@ export function preparePreview(description:SanitizedDescription):readonly Approv
   const safe=sanitize(description.text,description);
   const t=redact(safe.text);
   if(!t||!useful(t))return null;
-  const parts=t.split(/[.!?;\n]+/u).map(s=>s.trim()).filter(Boolean);
+  const parts=t.split(/[.!?;।॥\n]+/u).map(s=>s.trim()).filter(Boolean);
   if(parts.length<1||parts.length>MAX_CLAUSES)return null;
   const clauses=parts.map((text,i)=>({id:'c'+(i+1),text}));
   return validateApprovedClauses(clauses);

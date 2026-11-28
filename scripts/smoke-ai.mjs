@@ -48,3 +48,11 @@ await request('/api/tts/cached',speech,404);
 await request('/api/tts/cached',{...speech,headers:{...speech.headers,origin:'https://example.test'}},403);
 await request('/api/tts/cached',{},405);
 console.log('Read-only reviewed audio cache endpoint boundaries verified.');
+
+const publicResearch={method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({topic:'bank-kyc'})};
+await request('/api/research/topic',publicResearch,503);
+await request('/api/research/topic',{...publicResearch,headers:{...publicResearch.headers,origin:'https://example.test'}},403);
+await request('/api/research/topic',{...publicResearch,body:JSON.stringify({topic:'bank-kyc',text:'private'})},400);
+await request('/api/research/topic',{...publicResearch,body:JSON.stringify({topic:'https://evil.example'})},400);
+await request('/api/research/topic',{},405);
+console.log('Public research gateway default off and category-only boundary verified.');

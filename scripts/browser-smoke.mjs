@@ -495,7 +495,7 @@ try{
   assert.equal(await evaluate('Boolean(document.querySelector("[data-reporting], [data-handoff=chakshu]"))'),false);
   await click('परिवार को बताइए');
   const family=await evaluate('(()=>{const a=document.querySelector("[data-handoff=family]");return {origin:new URL(a.href).origin,path:new URL(a.href).pathname,keys:[...new URL(a.href).searchParams.keys()],message:new URL(a.href).searchParams.get("text"),preview:document.querySelector("[data-family-preview]").textContent};})()');
-  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,['text']);
+  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,[]);assert.equal(family.message,null,'Detailed handoff must not prefill the old generic message');
   assert.notEqual(family.message,family.preview,'Detailed incident must never enter WhatsApp URL');
   assert.ok(family.preview.includes('*1. संक्षिप्त आकलन*')&&family.preview.includes('*7. आपसे अनुरोध*')&&family.preview.includes('1930'),'Structured case preview missing');
   assert.ok(!family.preview.includes('An unauthorized debit occurred'),'Narrative included without permission');
@@ -513,6 +513,7 @@ try{
   await clickSelector('[data-handoff-copy=family]');
   await expectPage('window.__rukoCopied.length===3&&document.querySelector("[data-copy-status=family]").textContent.includes("कॉपी हो गया")','Copy preview failed');
   assert.deepEqual(await evaluate('window.__rukoCopied'),['1930',await evaluate('document.querySelector("[data-report-script]").textContent'),family.preview]);
+  assert.ok((await evaluate('window.__rukoCopied[2]')).includes('*8. भारत में धोखाधड़ी का संदर्भ'),'Copied report lost the statistics section');
   await evaluate('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("denied");}}}); true');
   await clickSelector('[data-handoff-copy=family]');
   await expectPage('document.querySelector("[data-copy-status=family]").textContent.includes("कॉपी नहीं हो सका")','Clipboard rejection fallback missing');
@@ -593,9 +594,10 @@ try{
   await click('बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Speech capture not started');
   assert.equal(await evaluate('window.__rukoSpeechStarts'),1);
-  assert.equal(await evaluate('window.__rukoSpeech.continuous'),false);
+  assert.equal(await evaluate('window.__rukoSpeech.continuous'),true);
+  assert.ok(await evaluate('document.querySelector("[data-voice-timer]").textContent.includes("60 सेकंड")'),'60-second recording limit missing');
   assert.equal(await evaluate('window.__rukoSpeech.lang'),'hi-IN');
-  assert.equal(await evaluate('document.querySelector("progress.voice-progress").max'),30);
+  assert.equal(await evaluate('document.querySelector("progress.voice-progress").max'),60,'Progress indicator must match one-minute capture budget');
   assert.equal(await evaluate('document.querySelector(".capture-meter .voice-bars").getAttribute("aria-hidden")'),'true');
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".capture-meter .voice-bars i")).animationName'),'none','Reduced-motion preference not honored');
@@ -693,7 +695,7 @@ try{
       if(path==='/api/context/capabilities')return Promise.resolve(new Response(JSON.stringify({version:'1',enabled:true,mode:window.__aiOptIn?'opt-in':'synthetic-only',providers:window.__aiOptIn?['groq']:['groq','gemini']}),{headers:{'content-type':'application/json'}}));
       if(path!=='/api/context/extract')return native(path,init);
       const req=JSON.parse(init.body);window.__aiRequests.push(req);
-      const respond=()=>new Response(JSON.stringify({ok:true,requestId:req.requestId,provider:req.providerOrder.at(-1),extraction:{version:'1',candidates:[{clauseId:'c1',quote:'sent a link',behavior:'SUSPICIOUS_LINK_REQUEST',actor:'CALLER',assertion:'AFFIRMED_REQUEST'}]}}),{headers:{'content-type':'application/json'}});
+      const respond=()=>new Response(JSON.stringify({ok:true,requestId:req.requestId,provider:req.providerOrder.at(-1),extraction:{version:'1',candidates:req.clauses.some(c=>c.text.includes('शाखा'))?[]:[{clauseId:'c1',quote:'sent a link',behavior:'SUSPICIOUS_LINK_REQUEST',actor:'CALLER',assertion:'AFFIRMED_REQUEST'}]}}),{headers:{'content-type':'application/json'}});
       init.signal.addEventListener('abort',()=>window.__aiAborts++,{once:true});
       if(window.__aiMode==='hold')return new Promise(resolve=>{window.__aiResolve=()=>resolve(respond());});
       return Promise.resolve(respond());
@@ -711,6 +713,12 @@ try{
   assert.equal(await evaluate('document.querySelector("[data-ai-warning-score]").dataset.aiWarningScore'),'4','AI provisional warning score missing');
   assert.equal(await evaluate('document.querySelector("[data-warning-score]").dataset.warningScore'),'insufficient','Unconfirmed AI result changed score');
   await expectPage('Boolean(document.querySelector("[data-assessment-detail]"))','Detailed assessment missing');
+  await expectPage('Boolean(document.querySelector("[data-report-summary]"))&&Boolean(document.querySelector("[data-stat-national]"))','Sourced detailed report missing');
+  assert.equal(await evaluate('document.querySelector("[data-assessment-detail] [data-scam-statistics]").open'),false,'Uncertain case should not open alarming population statistics by default');
+  await clickSelector('[data-assessment-detail] [data-scam-statistics] summary');
+  await expectPage('document.querySelector("[data-stat-national]").textContent.includes("24,02,579")&&document.querySelector("[data-stat-national]").textContent.includes("22,495")','National statistics not shown correctly');
+  await assertLayout(320);
+
   const approved=await evaluate('window.__aiRequests[0]');
   assert.deepEqual(approved.clauses.map(c=>c.text),displayed);
   assert.deepEqual(approved.providerOrder,['groq','gemini']);
@@ -780,6 +788,17 @@ try{
   assert.deepEqual(await evaluate('window.__aiRequests.at(-1).providerOrder'),['groq']);
   await clickSelector('[data-ai-answer=yes]');
   await expectPage('Boolean(document.querySelector("[data-context-confirmed]"))','Confirmed AI fact was not merged');
+  await resetToIssues();
+  await clickSelector('[data-floating-mic]');
+  await clickSelector('[data-voice-dialog] button.mic');
+  await evaluate('window.__rukoEmit("बैंक ने KYC के लिए अपनी शाखा में आने को कहा। उन्होंने कोई OTP नहीं माँगा।",true)');
+  await expectPage('document.querySelector("[data-verdict]")?.dataset.verdict==="UNCLEAR"&&!document.querySelector("[data-matched-guide]")&&Boolean(document.querySelector("[data-ai-open]"))','Neutral KYC topic suppressed AI or showed a misleading scam guide');
+  await clickSelector('[data-ai-open]');
+  await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="preview"','Neutral KYC consent missing');
+  await clickSelector('[data-ai-send]');
+  await expectPage('document.querySelector("[data-ai-warning-score]")?.dataset.aiWarningScore==="0"','Completed AI with no detected requests must display zero detected indicators');
+  assert.equal(await evaluate('document.querySelector("[data-verdict]").dataset.verdict'),'UNCLEAR','Zero detected indicators must not prove safety');
+  await assertLayout(320);
   console.log('Floating mic drag, modal cancellation, local topic cache and consented Groq mock fallback passed.');
   await reset();
   // Runtime TTS: no MP3 is served. This standard CI run has no model
