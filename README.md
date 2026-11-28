@@ -4,7 +4,7 @@ A Hindi-first, voice-in/voice-out scam intervention and emergency action compani
 
 ## Status
 
-Phase 2 P2-01 candidate: Hindi typed descriptions, three labelled examples and browser speech recognition feed the same local deterministic analyzer. The speech path feature-detects standard/prefixed recognition, requires an explicitly ended suspicious call and HTTPS/localhost, masks interim/final transcripts, allows manual Stop/Continue (30 seconds cumulative) and has typed/scenario fallbacks. Automated voice tests use **mocked** browser events, not real Hindi recognition: physical-device recognition is **NOT RUN** until recorded by the participant. Recorded Hindi audio, spoken guidance and finalized external handoffs remain pending P2-02/P2-03. The current result is readable text, not voice-out. This is cautious guidance, not a caller verification service.
+Phase 2 P2-02 draft: Hindi typed descriptions, three labelled examples and browser speech recognition feed the same local deterministic analyzer. The speech path feature-detects standard/prefixed recognition, requires an explicitly ended suspicious call and HTTPS/localhost, masks interim/final transcripts, allows manual Stop/Continue (30 seconds cumulative) and has typed/scenario fallbacks. Automated voice tests use **mocked** browser events, not real Hindi recognition: physical Hindi/Hinglish recognition and safety checks passed by participant report on the P2-01 branch; see PR #6 and the ledger. The fixed audio controller is in progress; all 15 candidate audio files exist privately and passed participant listening review, but no MP3s are committed pending public redistribution clearance. Finalized external handoffs remain pending P2-03. Until all 15 real recordings are present, playback remains unavailable and text remains readable. This is cautious guidance, not a caller verification service.
 
 ## Evaluator startup
 
@@ -34,7 +34,7 @@ The production build uses Node 24.22.1 and nginx 1.30.8 Alpine. Docker and CI ch
 
 ## Scope and privacy
 
-No backend, account, database, analytics, runtime LLM, external fonts or scripts. Ruko will provide cautious guidance, not verify callers, stop transactions or guarantee recovery. Browser speech recognition may send audio to a browser-vendor service **before app-side transcript masking**; microphone support requires a secure origin (localhost or HTTPS). A non-localhost HTTP IP/LAN URL may block the microphone. No claim of offline voice, browser-vendor privacy or guaranteed masking. Always choose typing/scenarios if speech fails. The app does not make a separate recording or upload audio itself.
+Current build has no backend, account, database, analytics, runtime LLM, external fonts or scripts. The approved hybrid AI amendment is documented in [EDR-AI-01](docs/edr-ai-01.md); optional gateway implementation has not begun. Ruko will provide cautious guidance, not verify callers, stop transactions or guarantee recovery. Browser speech recognition may send audio to a browser-vendor service **before app-side transcript masking**; microphone support requires a secure origin (localhost or HTTPS). A non-localhost HTTP IP/LAN URL may block the microphone. No claim of offline voice, browser-vendor privacy or guaranteed masking. Always choose typing/scenarios if speech fails. The app does not make a separate recording or upload audio itself.
 
 Do not enter actual banking secrets. For suspected financial fraud, contact 1930 and your bank through its official channel immediately.
 
@@ -44,3 +44,9 @@ Browser smoke uses a locally installed Chrome/Chromium, a fresh temporary profil
 ## P2-01 physical microphone check (not completed by CI)
 
 On the participant's computer with Chrome or another speech-capable browser, use `http://localhost:3000/` after starting Compose from the **P2-01 branch**. Select **नहीं / कॉल काट दी**, choose **बोलिए**, grant microphone permission, and speak a **fictional Hindi/Hinglish scenario without any actual OTP, PIN, account number or identifying information**. Observe the listening status and masked transcript, use **बात पूरी हुई**, review the displayed result, choose **और बोलिए** for a deliberate continuation, and verify typed/scenario fallback after a denied permission or unsupported browser. Change the call gate to active or choose emergency during an additional fictional attempt and verify recognition stops. Never capture someone else's call. Record only device/OS/browser/version, synthetic scenario, observed result and PASS/FAIL; do not save/share actual microphone audio or raw transcript. Speech recognition may require the browser vendor's network service. The final required real Hindi voice-to-spoken-guidance gate stays NOT RUN until P2-02 audio is integrated and tested.
+
+## P2-02 audio recordings
+
+See [the exact recording manifest and instructions](assets/audio/README.md). Use only fixed approved Hindi copy, not a user's description. Consented human recordings or licensed synthetic clips are permitted; no fake/placeholder/unverified voice asset. All 15 MP3s and redistribution/quality evidence are required before audio acceptance. The draft permits a no-assets build, with disabled playback and full text.
+
+For the asset-bearing local check, after legally obtaining all 15 clips and rebuilding on the local port, run `RUKO_ORIGIN=http://localhost:3001 RUKO_REQUIRE_AUDIO=1 npm run test:e2e` with Node 24. Use only a localhost origin. Default CI without assets explicitly reports media acceptance NOT RUN. Never upload private candidates or API keys to CI.
