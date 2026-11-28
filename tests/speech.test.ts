@@ -233,6 +233,22 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     vi.advanceTimersByTime(1600);
     expect(h.ends).toHaveLength(1);
     expect(h.ends[0]?.final?.text).toBe('पैसे मांगे');
+    expect(h.instances[0]?.aborts).toBe(1);
+  });
+  it('a throwing stop must still force microphone abort',()=>{
+    const ends: SpeechEnd[]=[];
+    let instance: FakeRecognition|null=null;
+    class FailedStop extends FakeRecognition {
+      override stop(){throw Error('stop failed');}
+    }
+    const capture=new SpeechCapture(()=>{
+      instance=new FailedStop();return instance;
+    },{update:()=>{},end:r=>ends.push(r)},clock());
+    capture.start();capture.stop();
+    expect(ends).toHaveLength(1);
+    expect(ends[0]?.reason).toBe('failed');
+    expect((instance as FakeRecognition|null)?.aborts).toBe(1);
+    expect(capture.active).toBe(false);
   });
   it('cumulative 30 second timer stops, never automatically restarts',()=>{
     const h=harness();h.capture.start();
