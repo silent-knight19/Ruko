@@ -153,7 +153,7 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
       // A report of an already-enabled feature is harm, not an instruction.
       const instruction=/\b(?:dial|enable|activate|turn on)\b/iu.test(t) &&
         (DEMAND.test(t)||callerContext||/\b(?:unknown caller|caller)\b/iu.test(t));
-      if(instruction&&!/\b(?:not|dont|don't|never)\b.{0,18}\b(?:dial|enable|forward)\b/iu.test(t)){
+      if(instruction&&!/\b(?:not|dont|don't|never)\b.{0,18}\b(?:dial|enable|activate|turn on|forward)\b/iu.test(t)){
         forward=true;previousForwardRequest=true;add('forwarding-demand',span);
       }
     }
@@ -161,9 +161,9 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
       playbooks.add('DEVICE');
       const userInitiated=/^\s*(?:i|we|user)\s+(?:asked|requested|decided|chose|install|share)\b/iu.test(t)&&!unsolicited;
       const explicitRemote=/\b(?:caller|they|officer|scammer|fraudster|stranger)\b.{0,30}\b(?:requested|asked for|demanded) (?:my |our )?remote access\b/iu.test(t)&&!NEG.test(t);
-      const request=!userInitiated&&(DEMAND.test(t)||callerContext||explicitRemote)&&/\b(?:install|screen share|screen sharing|remote control|share screen|made|remote access)\b/iu.test(t)&&
+      const request=!userInitiated&&(explicitRemote||((DEMAND.test(t)||callerContext)&&/\b(?:install|screen share|screen sharing|remote control|share screen|made)\b/iu.test(t)))&&
         !/\b(?:not|dont|don't|never)\b.{0,18}\b(?:install|share)\b/iu.test(t)&&!verifiedClause;
-      if(request){device=true;deviceContext=true;add('suspicious-app',span);if(/(?:\bapk\b|\.apk)/iu.test(t))apk=true;if(/anydesk|teamviewer|screen share|screen sharing|remote control|share screen/iu.test(t))add('remote-control',span);
+      if(request){device=true;deviceContext=true;add('suspicious-app',span);if(/(?:\bapk\b|\.apk)/iu.test(t))apk=true;if(explicitRemote||/anydesk|teamviewer|screen share|screen sharing|remote control|share screen/iu.test(t))add('remote-control',span);
         if((p||/\b(?:transfer money|safe account|payment)\b/iu.test(t))&&(thr||a))linked=true;}
     }
     if(!verifiedClause&&suspiciousLinkRequest(t)){add('suspicious-link',span);}

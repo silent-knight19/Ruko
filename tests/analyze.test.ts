@@ -388,11 +388,13 @@ describe('Phase 3 safety review: completed device exposure and explicit forwardi
     expect(guide('The caller requested remote access').result.risk).toBe('POSSIBLY_SCAM');
     expect(guide('I requested remote access').result.risk).toBe('UNCLEAR');
     expect(guide('The caller did not request remote access').result.risk).toBe('UNCLEAR');
+    expect(guide('The caller told me not to grant remote access').result.risk).toBe('UNCLEAR');
   });
   it('only carries completed forwarding across an immediately preceding affirmative forwarding request',()=>{
     expect(guide('The caller asked me to activate forwarding and I already activated it').guidance.harm.modules).toContain('FORWARD');
     expect(guide('The caller asked me to activate forwarding and I did not activate it').guidance.harm.modules).not.toContain('FORWARD');
     expect(guide('I already activated it').guidance.harm.modules).not.toContain('FORWARD');
+    expect(guide('The caller told me not to activate forwarding and I already activated it').guidance.harm.modules).not.toContain('FORWARD');
     expect(guide('The caller asked me to activate forwarding. I checked another setting. I already activated it').guidance.harm.modules).not.toContain('FORWARD');
   });
 });
