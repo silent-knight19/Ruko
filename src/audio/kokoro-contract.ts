@@ -1,21 +1,23 @@
 import { CLIP_IDS } from '../content/contracts';
 import type { ClipId } from '../content/contracts';
+import { SPOKEN_SEGMENTS } from '../content/audio';
 import { KOKORO_MAX_SAMPLES,KOKORO_MAX_TOKENS,KOKORO_SAMPLE_RATE,KOKORO_STYLE_DIM } from './kokoro-assets';
 
-export type KokoroRequest = Readonly<{clip:ClipId;sessionId:number;revision:number;generation:number}>;
+export type KokoroRequest = Readonly<{clip:ClipId;segment:number;sessionId:number;revision:number;generation:number}>;
 
 // The worker protocol cannot carry arbitrary text, evidence, destinations or voice URLs.
-// Urgent routes intentionally use fixed immediate assets, not runtime synthesis.
+// All reviewed IDs, including urgent routes, may be synthesized. Written urgent guidance never waits.
 export function parseKokoroRequest(value:unknown):KokoroRequest|null {
   if(!value||typeof value!=='object'||Array.isArray(value))return null;
   const r=value as Record<string,unknown>;
-  if(Object.keys(r).sort().join(',')!=='clip,generation,revision,sessionId')return null;
-  const {clip,sessionId,revision,generation}=r;
-  if(typeof clip!=='string'||!CLIP_IDS.some(id=>id===clip)||clip.startsWith('route_')||clip==='stop_first')return null;
+  if(Object.keys(r).sort().join(',')!=='clip,generation,revision,segment,sessionId')return null;
+  const {clip,segment,sessionId,revision,generation}=r;
+  if(typeof clip!=='string'||!CLIP_IDS.some(id=>id===clip))return null;
   if(typeof sessionId!=='number'||!Number.isSafeInteger(sessionId)||sessionId<1||
     typeof revision!=='number'||!Number.isSafeInteger(revision)||revision<0||
     typeof generation!=='number'||!Number.isSafeInteger(generation)||generation<0)return null;
-  return {clip:clip as ClipId,sessionId,revision,generation};
+  if(typeof segment!=='number'||!Number.isSafeInteger(segment)||segment<0||segment>=SPOKEN_SEGMENTS[clip as ClipId].length)return null;
+  return {clip:clip as ClipId,segment,sessionId,revision,generation};
 }
 
 /** Only compiled, reviewed manifest tokens may call this adapter. No text -> token conversion here. */
@@ -34,7 +36,7 @@ export function buildKokoroInputs(tokens:readonly number[],voiceBytes:ArrayBuffe
   }
   const inputIds=new BigInt64Array(tokens.length+2);
   tokens.forEach((n,i)=>{inputIds[i+1]=BigInt(n);});
-  return {inputIds,style,speed:new Float32Array([1]),inputShape:[1,inputIds.length] as const,styleShape:[1,KOKORO_STYLE_DIM] as const};
+  return {inputIds,style,speed:new Float32Array([0.95]),inputShape:[1,inputIds.length] as const,styleShape:[1,KOKORO_STYLE_DIM] as const};
 }
 
 /** Convert a bounded 24 kHz mono result to PCM16 WAV, with no persistence. */

@@ -13,3 +13,9 @@ playwright-report/
 /assets/kokoro/
 
 gateway-dist/
+
+/public/kokoro/
+/.kokoro-venv/
+/assets/audio/*.mp3
+
+/assets/kokoro-build.json
