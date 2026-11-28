@@ -83,12 +83,8 @@ def compile_assets():
                     if not member.isfile() or member.size>2*1024*1024:raise RuntimeError('Invalid notice')
                     with tar.extractfile(member) as inp,(out/('ORT-'+name)).open('xb') as dest:shutil.copyfileobj(inp,dest)
         if not (out/'ORT-LICENSE').exists():
-            license_url='https://raw.githubusercontent.com/microsoft/onnxruntime/v'+ORT_VERSION+'/LICENSE'
-            with urllib.request.urlopen(license_url,timeout=30) as response:
-                license_bytes=response.read(65537)
-                if not response.geturl().startswith('https://') or len(license_bytes)>65536 or b'MIT License' not in license_bytes or b'Microsoft Corporation' not in license_bytes:
-                    raise RuntimeError('Invalid ORT license')
-            (out/'ORT-LICENSE').write_bytes(license_bytes)
+            # Retained official MIT notice from the matching v1.24.1 release.
+            shutil.copyfile(ROOT/'docs/third-party/onnxruntime-MIT.txt',out/'ORT-LICENSE')
         shutil.copyfile(ROOT/'assets/kokoro/onnx/model_quantized.onnx',out/'model_quantized.onnx')
         shutil.copyfile(ROOT/'assets/kokoro/voices/hf_alpha.bin',out/'hf_alpha.bin')
         (out/'manifest.json').write_text(json.dumps({'version':1,'revision':REVISION,'voice':'hf_alpha','clips':clips},ensure_ascii=False),encoding='utf-8')
