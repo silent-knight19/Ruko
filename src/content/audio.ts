@@ -1,0 +1,27 @@
+/// <reference types="vite/client" />
+import { CLIP_IDS } from './contracts';
+import type { ClipId } from './contracts';
+
+// Phase 0 §8.2, exact approved spoken copy. No user transcript in audio.
+export const AUDIO_COPY = {
+  "stop_first": "संदिग्ध कॉल काटिए। पैसे मत भेजिए। बैंक का OTP या PIN मत बताइए।",
+  "verdict_vls": "धोखे के गंभीर संकेत हैं।",
+  "verdict_ps": "यह धोखा हो सकता है।",
+  "verdict_u": "अभी तय नहीं कर पाए। शक हो तो पैसे, बैंक के कोड या ऐप न दें।",
+  "play_digital": "वीडियो कॉल पर गिरफ़्तारी का दावा सही गिरफ़्तारी की प्रक्रिया नहीं है। दबाव में पैसे न दें। किसी अपने से बात करें।",
+  "play_bank": "अपने बैंक की आधिकारिक ऐप, वेबसाइट या शाखा से खुद पता करें। कॉल करने वाले को बैंक का कोड न दें।",
+  "play_courier": "पार्सल की जानकारी अपने ऑर्डर या कंपनी की आधिकारिक सेवा से जाँचें। संदिग्ध भुगतान न करें।",
+  "play_payment": "पैसे पाने के लिए किसी अनजान व्यक्ति के कहने पर UPI PIN न डालें। संदिग्ध भुगतान अनुरोध स्वीकार न करें।",
+  "play_device": "संदिग्ध ऐप न लगाएँ। स्क्रीन शेयर करना बंद करें।",
+  "play_forward": "कॉल करने वाले के बताए कोड न डायल करें। अपने मोबाइल सेवा प्रदाता से खुद संपर्क करें।",
+  "play_generic": "किसी भरोसेमंद व्यक्ति से बात करें। पहले खुद पुष्टि करें।",
+  "route_loss": "तुरंत 1930 और अपने बैंक के आधिकारिक नंबर पर संपर्क करें। दोनों में से किसी के लिए इंतज़ार न करें।",
+  "route_exposure": "बैंक को तुरंत बताइए और अपने खाते की सुरक्षा करवाइए।",
+  "route_device": "स्क्रीन शेयर बंद करें। अगर फोन किसी और के नियंत्रण में है, इंटरनेट बंद करें और किसी भरोसेमंद दूसरे फोन से मदद लें।",
+  "route_unknown": "अपने बैंक या किसी भरोसेमंद व्यक्ति से तुरंत पता करें। आर्थिक धोखाधड़ी का शक हो तो 1930 पर कॉल करें।"
+} as const satisfies Record<ClipId,string>;
+const files = import.meta.glob<string>('../../assets/audio/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
+export const audioAssetsReady = CLIP_IDS.every(id => Boolean(files[`../../assets/audio/${id}.mp3`]));
+export function clipSource(id:ClipId):string|undefined {
+  return audioAssetsReady ? files[`../../assets/audio/${id}.mp3`] : undefined;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { initialIncident, incidentReducer, incidentGuidance, isCurrentRecognition, recognitionToken, revisionToken } from '../app/incident';
+import { initialIncident, incidentReducer, incidentGuidance, incidentAudioPlan, isCurrentPlayback, playbackToken, isCurrentRecognition, recognitionToken, revisionToken } from '../app/incident';
 import { descriptionEvent, editDraft, emptyDraft } from '../app/description';
 import { analyze } from '../domain/analyze';
 import { SpeechCapture, browserRecognitionFactory, speechAvailability } from '../voice/speech';
@@ -9,6 +9,9 @@ import type { IncidentEvent, IncidentState, OperationToken } from '../app/incide
 import { DISCLAIMER, PRIVACY, SCENARIOS } from '../content/hindi';
 import { Baseline, FamilyPreview, Prevention, Questions, Urgent, Verdict } from './Guidance';
 import type { CallStatus } from '../domain/types';
+import { AUDIO_COPY, audioAssetsReady, clipSource } from '../content/audio';
+import { AudioController } from '../audio/controller';
+import type { AudioStatus } from '../audio/controller';
 
 const CALL_OPTIONS: readonly [CallStatus,string][] = [['active','हाँ'],['inactive','नहीं / कॉल काट दी'],['unknown','पता नहीं']];
 const errorCopy:Record<Exclude<SpeechEnd['reason'],'ended'|'limit'>,string>={
@@ -30,6 +33,8 @@ export function App() {
   const [voicePreview,setVoicePreview]=useState(emptyDraft);
   const [voiceSeconds,setVoiceSeconds]=useState(30);
   const [canContinue,setCanContinue]=useState(false);
+  const [audioStatus,setAudioStatus]=useState<AudioStatus>('idle');
+  const audioRef=useRef<AudioController|null>(null);
   const captureRef=useRef<SpeechCapture|null>(null);
   const captureToken=useRef<OperationToken|null>(null);
   const stateRef=useRef<IncidentState>(state);
@@ -50,6 +55,13 @@ export function App() {
       setCanContinue(false);
     }
     stateRef.current=next;
+    if(next.playbackGeneration!==current.playbackGeneration){
+      const plan=incidentAudioPlan(next);
+      const token=playbackToken(next);
+      if(audioAssetsReady&&plan.length>0&&document.visibilityState==='visible'){
+        audioRef.current?.start(plan,()=>document.visibilityState==='visible'&&isCurrentPlayback(stateRef.current,token));
+      }else audioRef.current?.stop();
+    }
     dispatch(event);
   }
   const brandTitle=useRef<HTMLHeadingElement>(null);
@@ -59,12 +71,18 @@ export function App() {
   const guidance=incidentGuidance(state);
   const isResult=state.screen==='review-result'||state.screen==='action'||state.screen==='clarification';
   const isExample=state.description?.source==='scenario';
+  const audioPreview=incidentAudioPlan({...state,callStatus:'inactive',visible:true,recognition:'idle',audioIntent:{kind:'playlist',origin:'explicit'}});
+  const audioAllowed=audioAssetsReady&&state.callStatus==='inactive'&&state.visible&&state.recognition==='idle'&&audioPreview.length>0;
+  const audioBusy=audioStatus==='loading'||audioStatus==='playing';
   useEffect(()=>{
     if(state.screen==='input')input.current?.focus();
     else if(state.screen!=='home')screenTitle.current?.focus();
     else if(state.sessionId>1)brandTitle.current?.focus();
   },[state.screen,state.sessionId]);
   useEffect(()=>{
+    const media=new Audio();
+    media.preload='none';
+    audioRef.current=new AudioController(media,clipSource,setAudioStatus);
     const factory=browserRecognitionFactory(window);
     // The adapter owns a single browser recognition instance at a time.
     // No getUserMedia, recording, uploads or third-party API is added.
@@ -106,7 +124,9 @@ export function App() {
     const onPageHide=()=>send({type:'visibility',visible:false});
     document.addEventListener('visibilitychange',onVisibility);
     window.addEventListener('pagehide',onPageHide);
+    onVisibility();
     return ()=>{
+      audioRef.current?.dispose();audioRef.current=null;
       document.removeEventListener('visibilitychange',onVisibility);
       window.removeEventListener('pagehide',onPageHide);
       captureToken.current=null;
@@ -118,7 +138,7 @@ export function App() {
   }
   function mic(continuation=false){
     const current=stateRef.current;
-    if(current.callStatus!=='inactive'||!current.visible){
+    if(current.callStatus!=='inactive'||!current.visible||document.visibilityState!=='visible'){
       setNotice('पहले बताइए कि संदिग्ध कॉल अभी चालू है या नहीं। आवाज़ बंद है।');
       gate.current?.focus();return;
     }
@@ -131,6 +151,7 @@ export function App() {
     // explicit continuation retains finalized segments from the last instance.
     const next=incidentReducer(current,{type:'start-recognition'});
     if(next===current)return;
+    audioRef.current?.stop();
     captureToken.current=recognitionToken(next);
     stateRef.current=next;
     dispatch({type:'start-recognition'});
@@ -166,7 +187,7 @@ export function App() {
     }
     setEditingExample(edit&&isExample);
     setDraft(edit&&state.description?state.description.sanitized:emptyDraft());
-    dispatch({type:'navigate',screen:'input'});
+    send({type:'navigate',screen:'input'});
   }
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -259,8 +280,19 @@ export function App() {
           onClick={()=>chooseExample(s.text)}>{s.label}</button>)}</div>}
     </section>
     <FamilyPreview key={state.sessionId}/>
-    <button type="button" className="quiet" disabled aria-describedby="audio-status">सलाह सुनिए (अभी उपलब्ध नहीं)</button>
-    <p id="audio-status">रिकॉर्ड की गई हिंदी सलाह अभी उपलब्ध नहीं है। ऊपर लिखी सलाह पढ़ें।</p>
+    <section className="panel" aria-label="रिकॉर्ड की गई हिंदी सलाह">
+      <button type="button" className="primary" disabled={!audioAllowed} aria-describedby="audio-status"
+        onClick={()=>send({type:'replay'})}>{audioAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)'}</button>
+      {audioBusy&&<button type="button" className="secondary" onClick={()=>send({type:'stop-audio'})}>सलाह बंद करें</button>}
+      <p id="audio-status" role="status">{!audioAssetsReady?'रिकॉर्ड की गई हिंदी सलाह अभी उपलब्ध नहीं है। ऊपर लिखी सलाह पढ़ें।':
+        !audioAllowed?'कॉल काटकर पुष्टि करें और माइक बंद होने पर सलाह सुनें।':
+        audioStatus==='failed'?'आवाज़ नहीं चल सकी। फिर सुनिए या लिखी सलाह पढ़ें।':
+        audioBusy?'रिकॉर्ड की गई सलाह चल रही है।':'आप लिखी सलाह भी पढ़ सकते हैं।'}</p>
+      {audioPreview.length>0&&<details><summary>सलाह के शब्द पढ़ें</summary>
+        {audioPreview.map(clip=><p key={clip}>{AUDIO_COPY[clip]}</p>)}</details>}
+      {guidance.harm.modules.length>0&&audioPreview.map(clip=><button type="button" className="secondary" key={clip}
+        disabled={!audioAllowed} onClick={()=>send({type:'replay',clip})}>सुनिए: {AUDIO_COPY[clip]}</button>)}
+    </section>
     <button type="button" className="secondary" onClick={reset}>नया मामला / सब साफ़ करें</button>
     <footer className="panel"><p id="privacy">{PRIVACY}</p><p>{DISCLAIMER}</p>
       <p>तत्काल शारीरिक खतरे में स्थानीय आपातकालीन मदद लें।</p></footer>
