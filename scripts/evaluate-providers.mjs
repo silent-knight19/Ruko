@@ -21,7 +21,7 @@ if(args[0]==='--check'){
   const cap=await fetch(origin+'/api/context/capabilities',{signal:AbortSignal.timeout(5000),redirect:'error'});
   assert.equal(cap.status,200);
   const caps=await cap.json();
-  assert.equal(caps.mode,'synthetic-only','Refuse non-synthetic or disabled gateway');
+  assert.ok(caps.mode==='synthetic-only'||caps.mode==='opt-in','Require an enabled local gateway; inputs remain frozen synthetic fixtures');
   assert.ok(caps.enabled&&Array.isArray(caps.providers));
   const providers=['groq','gemini'].filter(p=>caps.providers.includes(p));
   assert.ok(providers.length,'No enabled providers');

@@ -684,6 +684,7 @@ try{
   // Context integration uses real UI and a synthetic in-page fetch mock.
   // No provider call is made. First exercise the actual static disabled path.
   await reset();await describe('Someone sent a link');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-ai-open]")?.getClientRects().length)'),true,'AI consent entry must be visible without opening secondary options');
   await clickSelector('[data-ai-open]');
   await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="unavailable"','Default static AI must be unavailable');
   await reset();
@@ -707,6 +708,7 @@ try{
   await clickSelector('[data-ai-choice="groq,gemini"]');await clickSelector('[data-ai-send]');
   await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="proposal"','Grounded AI question missing');
   await expectPage('Boolean(document.querySelector("[data-ai-detailed-report] .analysis-signals li"))','Grounded AI report missing');
+  assert.equal(await evaluate('document.querySelector("[data-ai-warning-score]").dataset.aiWarningScore'),'4','AI provisional warning score missing');
   assert.equal(await evaluate('document.querySelector("[data-warning-score]").dataset.warningScore'),'insufficient','Unconfirmed AI result changed score');
   await expectPage('Boolean(document.querySelector("[data-assessment-detail]"))','Detailed assessment missing');
   const approved=await evaluate('window.__aiRequests[0]');
