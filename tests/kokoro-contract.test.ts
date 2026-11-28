@@ -31,7 +31,8 @@ describe('P3-TTS-01 bounded Kokoro foundation',()=>{
     const table=new ArrayBuffer(4*256*4);
     for(const tokens of [[],[0],[NaN],[1.1],[-2],[256],Array(511).fill(1),Array<number>(2)])expect(()=>buildKokoroInputs(tokens,table)).toThrow();
     expect(()=>buildKokoroInputs([1],new ArrayBuffer(17))).toThrow();
-    expect(()=>buildKokoroInputs([2],new ArrayBuffer(2*256*4))).toThrow();
+    expect(()=>buildKokoroInputs([2,3],new ArrayBuffer(2*256*4))).toThrow();
+    expect(buildKokoroInputs([2],new ArrayBuffer(2*256*4)).style.length).toBe(256);
     new DataView(table).setFloat32(256*4,NaN,true);
     expect(()=>buildKokoroInputs([1],table)).toThrow();
   });
