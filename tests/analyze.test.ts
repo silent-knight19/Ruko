@@ -343,3 +343,30 @@ describe('Phase 1 security remediation (additional development regressions)',()=
     expect(requireAnalysis('OTP की जरूरत नहीं, लेकिन CVV बताओ').result.risk).toBe('VERY_LIKELY_SCAM');
   });
 });
+
+describe('additional audit boundary pairs',()=>{
+  it('earlier actual payment survives refusal of a second payment',()=>{
+    expect(guide('I paid the caller and did not pay a second time').guidance.harm.modules).toContain('LOSS');
+  });
+  it('a request followed by actual loss retains both signals',()=>{
+    const g=guide('The caller asked me to send money and I lost money');
+    expect(g.result.risk).toBe('POSSIBLY_SCAM');
+    expect(g.guidance.harm.modules).toContain('LOSS');
+  });
+  it('Hinglish completed loss is recognized',()=>{
+    expect(guide('Mere account se paise nikal gaye').guidance.harm.modules).toContain('LOSS');
+  });
+  it.each(['I paid my rent','I paid the shopkeeper','I paid my school fees','I transferred money to my own account'] as const)('ordinary payments do not manufacture loss: %s',input=>{
+    expect(guide(input).guidance.harm.modules).not.toContain('LOSS');
+  });
+  it('a request for screen sharing is not completed exposure',()=>{
+    const g=guide('Caller asked me to install an app for screen sharing');
+    expect(g.result.risk).toBe('POSSIBLY_SCAM');
+    expect(g.guidance.harm.modules).not.toContain('DEVICE');
+  });
+  it('protective no-need wording stays scoped to its proposition',()=>{
+    expect(requireAnalysis('The bank said you need not share OTP').result.risk).toBe('UNCLEAR');
+    expect(requireAnalysis('No need to send money').result.risk).toBe('UNCLEAR');
+    expect(requireAnalysis('OTP not needed, but CVV requested').result.risk).toBe('VERY_LIKELY_SCAM');
+  });
+});

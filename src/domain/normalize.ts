@@ -38,7 +38,7 @@ export function normalize(text: string): string {
 }
 export function clauses(text: string): readonly Clause[] {
   // Preserve commas inside amounts and all offsets in sanitized display text.
-  const breaks=/[.!?;\n]|,(?!\d)|\b(?:but|then|phir|however)\b|लेकिन|परंतु|(?<=मांगा\s)पर(?=\s)|(?<=बताया\s)पर(?=\s)|\band\s+(?=(?:i|we|the caller|caller|they)\b)|और\s*(?=मैंने|उन्होंने)/giu;
+  const breaks=/[.!?;\n]|,(?!\d)|\b(?:but|then|phir|however)\b|लेकिन|परंतु|(?<=मांगा\s)पर(?=\s)|(?<=बताया\s)पर(?=\s)|\band\s+(?=(?:i|we|the caller|caller|they)\b)|\band\s+(?=(?:did not|didn't|never)\s+(?:pay|send|transfer|share|install)\b)|और\s*(?=मैंने|उन्होंने)/giu;
   const result: Clause[]=[];
   let cursor=0;
   const add=(start:number,end:number)=>{

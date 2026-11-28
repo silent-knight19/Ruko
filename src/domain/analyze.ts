@@ -29,7 +29,7 @@ function secretDemand(t:string):boolean{
     ||/\b(?:otp|cvv|pin|password)\b.{0,22}\b(?:not|dont|don't|na|never)\b.{0,12}\b(?:ask|asked|tell|share|give|told)\b/iu.test(t)
     ||/\b(?:dont|don't|na|never)\b.{0,15}\b(?:tell|share|give)\b/iu.test(t)) return false;
   // A request and the user's later refusal are not the same proposition.
-  return /\b(?:asked|ask|demanded|requested|demands)\b.{0,35}\b(?:otp|cvv|pin|password)\b/iu.test(t)
+  return /\b(?:asked|ask|asks|asking|demanded|requested|demands)\b.{0,35}\b(?:otp|cvv|pin|password)\b/iu.test(t)
     ||/\b(?:otp|cvv|pin|password)\b.{0,30}\b(?:asked|ask|tell|share|give|send)\b/iu.test(t)
     ||/\b(?:tell|share|give|send)\b.{0,28}\b(?:otp|cvv|pin|password)\b/iu.test(t);
 }
@@ -58,17 +58,20 @@ function remoteArrest(t:string):boolean{
 }
 function hint(p=false,n=false,u=false):HarmHint{return {positive:p,negative:n,uncertain:u};}
 function combine(a:HarmHint,b:HarmHint):HarmHint{return hint(a.positive||b.positive,a.negative||b.negative,a.uncertain||b.uncertain);}
-function harmFor(t:string,verified:boolean):Partial<Record<HarmKind,HarmHint>>{
+function harmFor(t:string,verified:boolean,callerContext:boolean):Partial<Record<HarmKind,HarmHint>>{
   const result:Partial<Record<HarmKind,HarmHint>>={};
   const lossUnknown=/\bunsure\b|पता not|पता नहीं|not sure|unknown whether/iu.test(t)&&/\b(?:money|account|debit|debited)\b/iu.test(t);
   const lossNeg=/\b(?:money|payment|paise)\b.{0,18}\b(?:not|no)\b.{0,18}\b(?:sent|send|debited|दिए|दिया|दिये)\b|\b(?:no loss|no payment|not paid|didn't pay|did not pay|money not debited|no money debited)\b/iu.test(t);
   const actualDebit=/\b(?:unauthorized debit|unknown debit|money debited|money has been debited|account.{0,35}debited|money.{0,25}debited|debited|account.{0,20}(?:drained|emptied))\b/iu.test(t);
-  const actualTransfer=/\b(?:money sent|money paid|paid|sent money|money.{0,35}sent|lost money|transferred money|money.{0,20}transferred)\b/iu.test(t);
-  const ordinaryPayment=/\b(?:electricity bill|utility bill|rent|groceries|school fees|legitimate purchase)\b/iu.test(t)&&!/\b(?:caller|scam|fraud|coercion|threat|unknown|unauthorized)\b/iu.test(t);
-  const lossPos=(actualDebit||actualTransfer&&!ordinaryPayment)&&!lossNeg&&!lossUnknown&&
+  const explicitSuspicion=/\b(?:caller|scam|fraud|coercion|threat|unknown|unauthorized|safe account)\b/iu.test(t);
+  const actualTransfer=/\b(?:money sent|money paid|sent money|money.{0,35}sent|lost money|transferred money|money.{0,20}transferred)\b/iu.test(t)||
+    (/\bpaid\b/iu.test(t)&&(callerContext||explicitSuspicion));
+  const ordinaryPayment=/\b(?:bill|rent|groceries|fees|legitimate purchase|verified merchant|own account)\b/iu.test(t)&&!explicitSuspicion;
+  const laterRefusal=/\b(?:did not|didn't|not)\s+(?:pay|send|transfer)\b.{0,25}\b(?:again|second time|more)\b/iu.test(t);
+  const lossPos=(actualDebit||actualTransfer&&!ordinaryPayment)&&(!lossNeg||laterRefusal)&&!lossUnknown&&
     !/\b(?:to be debited|will be debited)\b/iu.test(t)&&
     (!/\b(?:asked|demanded)\b/iu.test(t)||/\b(?:i|we|user)\b.{0,25}\b(?:paid|sent|lost|transferred|debited)\b/iu.test(t));
-  if(lossUnknown||lossNeg||lossPos)result.loss=hint(lossPos,lossNeg,lossUnknown);
+  if(lossUnknown||lossNeg||lossPos)result.loss=hint(lossPos,lossNeg&&!laterRefusal,lossUnknown);
   const denied=/\b(?:not|never|didn't|did not|no)\b.{0,24}\b(?:share|shared|told|tell|give|gave|disclose|disclosed|दिए|दिया)\b|\b(?:otp|cvv|pin|code)\b.{0,15}\bnot\b.{0,12}\b(?:told|shared|tell)\b|\bno secrets\b/iu.test(t);
   // The caller telling/asking the victim to disclose is not a report that
   // the victim already disclosed. Standalone past-tense victim cues remain valid.
@@ -80,7 +83,8 @@ function harmFor(t:string,verified:boolean):Partial<Record<HarmKind,HarmHint>>{
   if(denied&&(SECRET.test(t)||/didn't share it|did not share it|no secrets/iu.test(t)))result.credential=hint(false,true);
   else if(disclosed&&SECRET.test(t)&&!/\b(?:delivery|order|parcel)\s+(?:otp|code)\b/iu.test(t))result.credential=hint(true);
   else if(disclosed&&genericCode)result.credential=hint(false,false,true);
-  const installed=/\b(?:installed|install made|install करवाया|screen share did|screen shared|already installed|app install made|sharing my screen|sharing screen|screen sharing|remote access is active)\b/iu.test(t);
+  const installed=/\b(?:installed|install made|install करवाया|screen share did|screen shared|already installed|app install made|sharing my screen|sharing screen|remote access is active)\b/iu.test(t)||
+    /\b(?:i|we|user)\s+(?:am|are|was|were)\s+screen sharing\b/iu.test(t);
   const suspiciousInstallation=/\b(?:apk|anydesk|teamviewer|screen share|screen shared|screen sharing|sharing my screen|sharing screen|remote access|remote control|suspect|suspicious|unknown caller)\b/iu.test(t)||
     /\b(?:caller|they|officer)\b.{0,35}\b(?:made|asked|told)\b/iu.test(t);
   if(installed&&DEVICE.test(t)&&suspiciousInstallation&&!verified&&!/\b(?:refused|not installed|didn't install|did not install|not sharing|never shared|did not share)\b/iu.test(t))result.device=hint(true);
@@ -103,7 +107,7 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     const educationalClause=EDU.test(t)&&!DIRECT_ACTOR.test(t)&&!/\b(?:i|we|user)\b.{0,25}\b(?:paid|sent|lost|installed|shared|disclosed|transferred)\b/iu.test(t);
     const unsolicited=DIRECT_ACTOR.test(t);
     const verifiedClause=!unsolicited&&(VERIFIED.test(t) || (verified && /\bofficial support app\b/iu.test(t)));
-    const h=educationalClause?{}:harmFor(t,verifiedClause);
+    const h=educationalClause?{}:harmFor(t,verifiedClause,callerContext);
     if(!educationalClause&&!verifiedClause&&deviceContext&&/\b(?:already installed|installed)\b/iu.test(t)&&
         !/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))h.device=hint(true);
     for(const kind of Object.keys(h) as HarmKind[]){const v=h[kind];if(v){harms[kind]=combine(harms[kind],v);if(v.positive||v.uncertain)add('harm',span);}}
@@ -111,7 +115,7 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     if(DELIVERY.test(t))playbooks.add('COURIER');
     if(educationalClause){educational=true;continue;}
     const a=AUTH.test(t);const v=VIDEO.test(t);
-    const p=paymentDemand(t)||(!NEG.test(t)&&callerContext&&/\b(?:money send|send money|pay now|deposit)\b/iu.test(t));
+    const p=paymentDemand(t)||(!NOT_REQUIRED.test(t)&&!NEG.test(t)&&callerContext&&/\b(?:money send|send money|pay now|deposit)\b/iu.test(t));
     const s=secretDemand(t);const iso=isolation(t)&&!/(?:\b(?:otp|pin|cvv|password)\b.{0,20}\banyone\b|\banyone\b.{0,15}\b(?:otp|pin|cvv|password)\b)/iu.test(t);
     const ctrl=control(t);const thr=THREAT.test(t)&&!/\b(?:no|not|never)\b.{0,16}\bthreat\b/iu.test(t)&&
       (DEMAND.test(t)||callerContext||/\b(?:threat|threatened|will close|under police threat)\b|वरना|घर आएगी/iu.test(t));

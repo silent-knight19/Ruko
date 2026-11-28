@@ -167,6 +167,32 @@ try{
   await clickSelector('[data-harm=loss] [data-answer-mode=correction][data-answer=no]');
   await expectPage('!document.querySelector("[data-urgent]")','Correction did not remove contradicted loss route');
   await reset();
+  // Audit H05: a same-incident retry preserves unresolved contradictory harm.
+  await describe('An unauthorized debit occurred');
+  await answer('loss',2);
+  await click('दोबारा लिखिए');
+  await expectPage('Boolean(document.querySelector("#description"))','Retry editor missing');
+  await type('Bank KYC reminder');
+  await click('आकलन देखिए');
+  await expectPage('Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))&&document.querySelector("[data-harm=loss]")?.dataset.conflict==="yes"','Retry erased unresolved loss contradiction');
+  await clickSelector('[data-harm=loss] button.quiet');
+  await clickSelector('[data-harm=loss] [data-answer-mode=correction][data-answer=no]');
+  await expectPage('!document.querySelector("[data-urgent]")','Explicit scoped correction failed after retry');
+  await reset();
+  await describe('Bank KYC reminder');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-urgent]"))'),false);
+  assert.equal(await evaluate('document.querySelector("[data-harm=loss]").dataset.selectedAnswer'),'unanswered');
+  await reset();
+  // Audit C01/F02: actual rendered mixed/separated synthetic credentials.
+  await click('लिखकर बताइए');
+  await type('CVV: 1.2.3');
+  await expectPage('!/[123]/.test(document.querySelector("#description").value)','CVV fragment visible');
+  await evaluate('document.querySelector("#description").select()');
+  await type('Bank OTP AB12CD');
+  await expectPage('!/AB|12|CD/.test(document.querySelector("#description").value)','Alphanumeric credential visible');
+  await click('आकलन देखिए');
+  await expectPage('Boolean(document.querySelector("[data-transcript]"))&&!/AB|12|CD/.test(document.querySelector("[data-transcript]").textContent)','Credential survived review');
+  await reset();
   // T25: all loss/device actions visible even before harm questions.
   await describe('मैंने 15,000 रुपये भेज दिए और उन्होंने AnyDesk ऐप भी इंस्टॉल करवाया');
   assert.equal(await evaluate('document.querySelector("[data-urgent] [data-action]").dataset.action'),'device-disconnect');

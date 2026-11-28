@@ -191,17 +191,17 @@ describe('incident reducer lifecycle', () => {
 describe('security remediation: incident identity',()=>{
   it('ordinary same-incident retry cannot erase narrative loss contradiction',()=>{
     const s=describeIncident(initialIncident(),lossAnalysis);
-    const no=incidentReducer(s,{type:'answer-harm',kind:'loss',answer:'no'});
+    const no=reduce(s,{type:'answer-harm',kind:'loss',answer:'no'});
     const edited=describeIncident(no,safeAnalysis);
     expect(incidentGuidance(edited).harm.modules).toEqual(['LOSS','UNKNOWN']);
     expect(incidentGuidance(edited).harm.contradictions).toEqual(['loss']);
-    const corrected=incidentReducer(edited,{type:'correct-harm',kind:'loss',answer:'no'});
+    const corrected=reduce(edited,{type:'correct-harm',kind:'loss',answer:'no'});
     expect(incidentGuidance(corrected).harm.modules).toEqual([]);
   });
   it('explicit new incident clears previous affirmative harm, retry does not',()=>{
-    const s=incidentReducer(describeIncident(initialIncident(),lossAnalysis),{type:'answer-harm',kind:'loss',answer:'yes'});
+    const s=reduce(describeIncident(initialIncident(),lossAnalysis),{type:'answer-harm',kind:'loss',answer:'yes'});
     expect(incidentGuidance(describeIncident(s)).harm.modules).toContain('LOSS');
-    const fresh=describeIncident(incidentReducer(s,{type:'reset'}));
+    const fresh=describeIncident(reduce(s,{type:'reset'}));
     expect(fresh.answers.loss).toBe('unanswered');
     expect(incidentGuidance(fresh).harm.modules).toEqual([]);
   });

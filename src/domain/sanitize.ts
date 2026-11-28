@@ -10,7 +10,7 @@ const AMOUNT = /(?:₹|rs\.?|inr|rupees?|रुपये|रुपए|रुप�
 const DIGIT_WORD = '(?:zero|one|two|three|four|five|six|seven|eight|nine|शून्य|जीरो|ज़ीरो|एक|दो|तीन|चार|पांच|पाँच|पाँच|छह|छ:|सात|आठ|नौ|दस)';
 const NUMBER_WORDS = new RegExp('(?<![\\p{L}\\p{M}])'+DIGIT_WORD+'(?:[\\s-]+'+DIGIT_WORD+')*(?![\\p{L}\\p{M}])','giu');
 const NUMBER_RUN = /\d(?:[\d \t\u00a0-]*\d)?(?:,\d{3})*/g;
-const SECRET_FRAGMENT = /\d(?:[.,/:\u200b\u200c\u200d\s-]*\d)+/gu;
+const SECRET_FRAGMENT = /\d(?:[.,/:\u200b\u200c\u200d \t\u00a0-]*\d)+/gu;
 const MIXED_TOKEN = /[\p{L}\p{N}]+(?:[-_.][\p{L}\p{N}]+)*/gu;
 const HANDLE = /[\p{L}\p{N}._+-]+@[\p{L}\p{N}._-]+/gu;
 const DIAL = /\*(?:401|21)(?:[ \t*-]*\d+)*#?/g;
@@ -56,7 +56,7 @@ function secretKind(left: string, right: string): MaskKind | null {
 export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): SanitizedSegment {
   const text = normalizeDigits(raw);
   const replacements: Replacement[] = [];
-  const onlyFragments=(value:string)=>value.replace(NUMBER_WORDS,'').replace(/[\d\s,-]/gu,'').length===0;
+  const onlyFragments=(value:string)=>value.replace(NUMBER_WORDS,'').replace(/[\d\s.,/:\u200b\u200c\u200d-]/gu,'').length===0;
   const pendingAt=(start:number)=>options.pending&&onlyFragments(text.slice(0,start))?options.pending:null;
   const add = (start: number,end: number,kind: MaskKind,replacement?: string) => {
     if (start >= end || replacements.some(r => start < r.end && end > r.start)) return;
