@@ -478,7 +478,15 @@ try{
   assert.equal(await evaluate('Boolean(document.querySelector("[data-reporting], [data-handoff=chakshu]"))'),false);
   await click('परिवार को बताइए');
   const family=await evaluate('(()=>{const a=document.querySelector("[data-handoff=family]");return {origin:new URL(a.href).origin,path:new URL(a.href).pathname,keys:[...new URL(a.href).searchParams.keys()],message:new URL(a.href).searchParams.get("text"),preview:document.querySelector("[data-family-preview]").textContent};})()');
-  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,['text']);assert.equal(family.message,family.preview);
+  assert.equal(family.origin,'https://wa.me');assert.equal(family.path,'/');assert.deepEqual(family.keys,['text']);
+  assert.notEqual(family.message,family.preview,'Detailed incident must never enter WhatsApp URL');
+  assert.ok(family.preview.includes('*1. संक्षिप्त आकलन*')&&family.preview.includes('*7. आपसे अनुरोध*')&&family.preview.includes('1930'),'Structured case preview missing');
+  assert.ok(!family.preview.includes('An unauthorized debit occurred'),'Narrative included without permission');
+  await clickSelector('[data-share-narrative]');
+  await expectPage('document.querySelector("[data-family-preview]").textContent.includes("An unauthorized debit occurred")','Optional narrative not included');
+  assert.equal(await evaluate('new URL(document.querySelector("[data-handoff=family]").href).searchParams.get("text")'),family.message,'Narrative leaked into external URL');
+  await clickSelector('[data-share-narrative]');
+  await expectPage('!document.querySelector("[data-family-preview]").textContent.includes("An unauthorized debit occurred")','Narrative opt-out failed');
   assert.equal(await evaluate('Array.from(document.querySelectorAll("a[target=_blank]")).every(a=>a.relList.contains("noopener")&&a.relList.contains("noreferrer"))'),true);
   // Stub only the clipboard in the isolated synthetic browser, never send externally.
   await evaluate('window.__rukoCopied=[]; Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{window.__rukoCopied.push(t);}}}); true');

@@ -304,3 +304,9 @@ button.dialog-close { width:48px; min-width:48px; min-height:48px; font-size:1.5
 .report-topic,.analysis-signals li{padding:.75rem 0;border-bottom:1px solid #dbe5de}
 .analysis-signals{list-style:none;padding:0;margin:0}
 .evidence-quote{border-left:3px solid #809b8d;padding-left:.65rem;color:#304a40;overflow-wrap:anywhere}
+
+/* Reviewed assistance message: no personal details in external URLs. */
+.share-report{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55;max-width:100%;margin-block:1rem;padding:1rem;background:#f6faf7;border:1px solid #bdcfca;border-radius:12px}
+.share-option{display:flex;align-items:center;gap:12px;min-height:56px;padding:.5rem 0}
+.share-option input{width:24px;height:24px;flex:none}
+.support-warning{border-left:4px solid #a15c1b;background:#fff5e8;color:#653b14;padding:.75rem;border-radius:8px}

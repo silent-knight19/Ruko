@@ -425,6 +425,7 @@ export function App() {
     {floatingJourney&&onCase&&isResult&&!matchedGuide&&canUseContext(state)&&<ContextAssist liveOnly key={'live:'+state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
     {onCase&&isResult&&<div className="next-steps">
       <button type="button" data-result-view="questions" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>
+      {!isExample&&<button type="button" className="secondary" data-share-report-open onClick={()=>changeView('family')}><Icon name="family"/>किसी से मदद लें / रिपोर्ट साझा करें</button>}
       {guidance.harm.modules.length===0&&state.description?.analysis.risk!=='UNCLEAR'&&<button type="button" className="secondary" onClick={()=>changeView('report')}>रिपोर्ट करने के विकल्प<Icon name="arrow"/></button>}
     </div>}
 
@@ -439,7 +440,7 @@ export function App() {
       <p className="support-hint">असली जानकारी केवल खुद खोली गई आधिकारिक सेवा पर दें। Ruko अपने आप कोई रिपोर्ट नहीं भेजता।</p>
       {isResult&&<button type="button" className="secondary" data-result-view="questions" onClick={()=>changeView('questions')}>जरूरी सवाल देखें</button>}
     </div>}
-    {currentView==='family'&&<FamilyPreview key={state.sessionId} expanded example={isExample} trustedDevice={guidance.harm.modules.includes('DEVICE')||guidance.harm.modules.includes('FORWARD')}/>}
+    {currentView==='family'&&<FamilyPreview key={state.sessionId} expanded state={state} example={isExample} trustedDevice={guidance.harm.modules.includes('DEVICE')||guidance.harm.modules.includes('FORWARD')}/>}
     {currentView==='privacy'&&<section className="panel privacy-footer"><p>{PRIVACY}</p><p>{DISCLAIMER}</p><p>तत्काल शारीरिक खतरे में स्थानीय आपातकालीन मदद लें।</p></section>}
     {state.emergency&&<button type="button" className="quiet" onClick={()=>send({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
 
