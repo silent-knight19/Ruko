@@ -297,6 +297,13 @@ try{
   await click('आकलन देखिए');
   await expectPage('document.querySelector("[data-verdict]")?.dataset.verdict==="UNCLEAR"','Edit left stale verdict');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-evidence]")?.innerText.includes("गोपनीय जानकारी की माँग"))'),false);
+  // A priority exposure answer can remove the only question from the review.
+  // Keyboard focus must stay in the application, not fall to the document body.
+  await reset();await describe('मेरा बैंक OTP 849201 है');
+  await evaluate('document.querySelector("[data-harm=credential] [data-answer=no]").focus()');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
+  await expectPage('!document.querySelector("[data-question-panel]")&&document.activeElement!==document.body&&document.activeElement.isConnected','Priority answer removed focused control without recovering focus');
   // T11: one bounded question, no required triage.
   await reset();await describe('Police ne video call kiya');
   await expectPage('Boolean(document.querySelector("[data-risk-question]"))','Missing risk clarification');

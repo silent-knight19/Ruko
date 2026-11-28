@@ -95,7 +95,10 @@ export function App() {
   const priorityQuestions=guidance.offerExposureQuestion||Boolean(state.description?.analysis.clarification&&!state.description.clarification);
   useLayoutEffect(()=>{
     if(focusView.current){focusView.current=false;viewTitle.current?.focus();}
-  },[currentView]);
+    // An answer can remove the only priority question. Recover focus if its
+    // button was unmounted; never override focus recovered by a child panel.
+    else if(state.revision>0&&document.activeElement===document.body)viewTitle.current?.focus();
+  },[currentView,state.revision]);
   useEffect(()=>{
     if(currentView!=='case')return;
     if(state.screen==='input')input.current?.focus();
