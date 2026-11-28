@@ -295,6 +295,53 @@ try{
   assert.equal(await evaluate('indexedDB.databases().then(d=>d.length)'),0);
   assert.equal(await evaluate('location.href'),origin+'/');
   assert.equal(await evaluate('document.querySelectorAll("audio,video").length'),0);
+  // P2-01: synthetic browser recognition exercises the actual built UI and
+  // adapter. This is a mocked vendor stream, NOT a physical Hindi ASR test.
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    window.__rukoSpeechAborts=0;
+    class MockSpeech {
+      constructor(){this.onresult=null;this.onerror=null;this.onend=null;window.__rukoSpeech=this;}
+      start(){window.__rukoSpeechStarts=(window.__rukoSpeechStarts||0)+1;}
+      stop(){this.onend?.();}
+      abort(){window.__rukoSpeechAborts++;}
+    }
+    window.SpeechRecognition=MockSpeech;
+    window.__rukoEmit=(text,final=true)=>{const entry=Object.assign([{transcript:text}],{isFinal:final});
+      window.__rukoSpeech.onresult?.({resultIndex:0,results:[entry]});
+      if(final)window.__rukoSpeech.onend?.();
+    };
+  `});
+  await send('Page.reload',{ignoreCache:true});
+  await expectPage('Boolean(document.querySelector("[data-app=ruko]"))','Mocked voice app reload failed');
+  await click('बोलिए');
+  await expectPage('document.activeElement.classList.contains("gate")','Voice gate bypassed on reload');
+  await click('नहीं / कॉल काट दी');
+  await click('बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"','Speech capture not started');
+  assert.equal(await evaluate('window.__rukoSpeechStarts'),1);
+  assert.equal(await evaluate('window.__rukoSpeech.continuous'),false);
+  assert.equal(await evaluate('window.__rukoSpeech.lang'),'hi-IN');
+  await evaluate('window.__rukoEmit("मेरा बैंक OTP 849201 है",false)');
+  await expectPage('document.querySelector("[data-voice-interim]")?.textContent.includes("गोपनीय जानकारी")','Interim secret not masked');
+  assert.equal(await evaluate('document.body.innerText.includes("849201")'),false);
+  await evaluate('window.__rukoEmit("मेरा बैंक OTP 849201 है",true)');
+  await expectPage('Boolean(document.querySelector("[data-transcript]"))','Voice final did not reach review');
+  assert.equal(await evaluate('document.querySelector("[data-transcript]").textContent.includes("849201")'),false);
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-harm=credential]"))'),true,'Masked OTP exposure question missing');
+  await click('और बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"','Explicit continue unavailable');
+  assert.equal(await evaluate('window.__rukoSpeechStarts'),2);
+  await evaluate('window.__rukoEmit("लेकिन उन्होंने पैसे मांगे",true)');
+  await expectPage('document.querySelector("[data-transcript]")?.textContent.includes("पैसे मांगे")','Voice continuation missing');
+  assert.equal(await evaluate('document.querySelector("[data-transcript]").textContent.match(/पैसे मांगे/g)?.length'),1);
+  assert.equal(await evaluate('document.querySelector("[data-transcript]").textContent.includes("849201")'),false);
+  await click('दोबारा बोलिए');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"','Voice retry unavailable');
+  await click('पैसे भेज दिए या खाते से कटे?');
+  await expectPage('Boolean(document.querySelector("[data-urgent] [data-action=call-1930]"))','Recording emergency did not route');
+  assert.equal(await evaluate('window.__rukoSpeechAborts>=1'),true,'Emergency did not abort capture');
+  assert.equal(await evaluate('document.querySelector("main").dataset.screen'),'action');
+  assert.equal(await evaluate('document.querySelectorAll("audio,video").length'),0);
   assert.deepEqual(external,[],'Unexpected external request');
   assert.deepEqual(errors,[],'Browser runtime/console errors');
   console.log('Browser smoke passed: typed/scenario parity, gate, empty, masking, exposure, contradiction, combined harm, edit, clarification, injection, reset, emergency, keyboard, 320px and 200% text reflow, no external requests/storage.');
