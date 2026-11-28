@@ -1,7 +1,7 @@
 import type { MaskKind, MaskOccurrence, SanitizedDescription } from './types';
 
 export const MASK = '[गोपनीय जानकारी छिपाई गई]';
-const SECRET = /(?:\b(?:otp|pin|cvv|password|passcode|verification code|security code)\b|ओटीपी|ओ टी पी|पिन|सीवीवी|पासवर्ड|वेरिफिकेशन कोड)/giu;
+const SECRET = /(?:\b(?:otp|pin|cvv|password|passcode|verification code|security code|bank code|banking code)\b|ओटीपी|ओ टी पी|पिन|सीवीवी|पासवर्ड|वेरिफिकेशन कोड)/giu;
 const DELIVERY = /(?:delivery|parcel|order|डिलीवरी|पार्सल|ऑर्डर)\s*(?:code|otp|कोड|ओटीपी)/iu;
 const BANK = /(?:bank|banking|card|upi|account|बैंक|कार्ड|यूपीआई|खात[ेा])/iu;
 const CODE = /(?:code|कोड)/iu;
@@ -41,17 +41,21 @@ function secretKind(left: string, right: string): MaskKind | null {
   const closest = matches.at(-1);
   const tail = closest ? left.slice((closest.index ?? 0)+closest[0].length) : '';
   const after = right.match(/^\s*(?:is |का |वाला |है )?(?:otp|pin|cvv|ओटीपी|पिन|सीवीवी)/iu);
-  if (DELIVERY.test(left) && !/(?:banking otp|bank otp|बैंक का ओटीपी|बैंक का otp)/iu.test(left)) return 'delivery-reference';
+  const delivery=[...left.matchAll(new RegExp(DELIVERY.source,'giu'))].at(-1);
+  if(delivery && (!closest || (delivery.index??0)+delivery[0].length>(closest.index??0)) &&
+      !/(?:banking otp|bank otp|बैंक का ओटीपी|बैंक का otp)/iu.test(left.slice(Math.max(0,(delivery.index??0)-12)))) return 'delivery-reference';
   if ((closest && tail.length <= 34 && !/(?:रुपये|रुपए|rupees|balance|बचे|कटे|debited|account balance)/iu.test(tail)) || after) {
     return BANK.test(combined) || /pin|cvv|password|पिन|सीवीवी|पासवर्ड/iu.test(closest?.[0] ?? after?.[0] ?? '')
       ? 'banking-secret' : 'ambiguous-otp';
   }
-  if (CODE.test(left) && /(?:code|कोड)\s*(?:is|है|था|[:=])?\s*$/iu.test(left)) return 'ambiguous-otp';
+  if (CODE.test(left) && /(?:code|कोड)\s*(?:is|है|था|[:=])?\s*$/iu.test(left)) return BANK.test(left)?'banking-secret':'ambiguous-otp';
   return null;
 }
 export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): SanitizedSegment {
   const text = normalizeDigits(raw);
   const replacements: Replacement[] = [];
+  const onlyFragments=(value:string)=>value.replace(NUMBER_WORDS,'').replace(/[\d\s,\-]/gu,'').length===0;
+  const pendingAt=(start:number)=>options.pending&&onlyFragments(text.slice(0,start))?options.pending:null;
   const add = (start: number,end: number,kind: MaskKind,replacement?: string) => {
     if (start >= end || replacements.some(r => start < r.end && end > r.start)) return;
     replacements.push({ start,end,kind,text:replacement });
@@ -74,7 +78,7 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
     const start=match.index,end=start+match[0].length;
     const {left,right}=nearby(text,start,end);
     const digits=match[0].replace(/\D/g,'').length;
-    const pending=options.pending && text.slice(0,start).trim().length===0 ? options.pending : null;
+    const pending=pendingAt(start);
     const kind=pending??secretKind(left,right);
     if(kind && digits>=1) {add(start,end,kind);continue;}
     const currency=AMOUNT.test(left.slice(-8)+' '+right.slice(0,14));
@@ -84,7 +88,7 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
   for(const match of text.matchAll(NUMBER_WORDS)){
     const start=match.index,end=start+match[0].length;
     const {left,right}=nearby(text,start,end);
-    const kind=options.pending&&text.slice(0,start).trim().length===0?options.pending:secretKind(left,right);
+    const kind=pendingAt(start)??secretKind(left,right);
     if(kind) add(start,end,kind);
   }
   replacements.sort((a,b)=>a.start-b.start);
@@ -102,7 +106,7 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
   // No values or digit counts cross segment boundaries. Carry context only
   // while the last clause is still a secret context.
   const finalClause=text.split(DELIMITER).at(-1)??'';
-  const pending=secretKind(finalClause,'') ?? (options.pending&&/^\s*[\d -]+\s*$/u.test(text)?options.pending:null);
+  const pending=secretKind(finalClause,'') ?? (options.pending&&onlyFragments(text)?options.pending:null);
   return {description:{text:output,masks},pending};
 }
 export function sanitize(raw: string, previous?: SanitizedDescription): SanitizedDescription {
@@ -111,7 +115,8 @@ export function sanitize(raw: string, previous?: SanitizedDescription): Sanitize
 export function appendSanitized(previous: SanitizedDescription, next: SanitizedDescription): SanitizedDescription {
   const separator=previous.text&&next.text?' ':'';
   const offset=previous.text.length+separator.length;
-  return {text:previous.text+separator+next.text,masks:[...previous.masks,...next.masks.map(m=>({
+  const combined={text:previous.text+separator+next.text,masks:[...previous.masks,...next.masks.map(m=>({
     kind:m.kind,span:{start:m.span.start+offset,end:m.span.end+offset},
   }))]};
+  return sanitize(combined.text,combined);
 }

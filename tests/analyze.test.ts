@@ -234,3 +234,35 @@ describe('additional development regressions (not independent evaluation)',()=>{
     ['My bank sent a routine KYC reminder','UNCLEAR'],
   ] as const)('%s', (input,expected)=>expect(requireAnalysis(input).result.risk).toBe(expected));
 });
+
+describe('review regressions: attribution and masking boundaries',()=>{
+  it('X03 historical forwarding is harm, not a request',()=>{
+    const {result,guidance}=guide('User says forwarding already enabled and money debited');
+    expect(result.risk).toBe('UNCLEAR');
+    expect(result.evidence.map(e=>e.indicator)).not.toContain('forwarding-demand');
+    expect(guidance.harm.modules).toEqual(['LOSS','FORWARD']);
+  });
+  it('mere warrant term and bank-initiated-by-user request are not scam evidence',()=>{
+    expect(requireAnalysis('police warrant').result.risk).toBe('UNCLEAR');
+    expect(requireAnalysis('I asked my bank for an OTP').result.risk).toBe('UNCLEAR');
+  });
+  it('a victim reporting a fraudster is not an educational example',()=>{
+    expect(requireAnalysis('Fraudsters asked me for my bank OTP').result.risk).toBe('VERY_LIKELY_SCAM');
+    expect(requireAnalysis('ठग ने OTP मांगा').result.risk).toBe('VERY_LIKELY_SCAM');
+  });
+  it('delivery reference cannot claim later banking PIN',()=>{
+    const d=sanitize('delivery code 1234 and banking PIN 5678');
+    expect(d.text).not.toMatch(/1234|5678/);
+    expect(d.masks.map(m=>m.kind)).toEqual(['delivery-reference','banking-secret']);
+  });
+  it('pending number-word fragments remain masked over several continuation segments',()=>{
+    const a=sanitizeSegment('Bank OTP four',{streaming:true});
+    const b=sanitizeSegment('5 six',{pending:a.pending,streaming:true});
+    const c=sanitizeSegment('seven eight',{pending:b.pending,streaming:true});
+    const merged=appendSanitized(appendSanitized(a.description,b.description),c.description);
+    expect(merged.text).not.toMatch(/four|5|six|seven|eight/);
+    expect(c.pending).toBe('banking-secret');
+    expect(merged.masks).toHaveLength(4);
+    expect(merged.masks.every(m=>merged.text.slice(m.span.start,m.span.end)===MASK)).toBe(true);
+  });
+});

@@ -13,11 +13,14 @@ const PAYMENT=/\b(?:money|payment|transfer|deposit|upi|collect request|rupees|th
 const THREAT=/\b(?:threat|threatened|warrant|custody|will close|arrest warrant|under police threat)\b|वरना|घर आएगी/iu;
 const DEMAND=/\b(?:asked|ask|asks|asking|said|says|demand|demands|demanded|told|instructed|insisted|made| करवाया)\b|को कहा|को\s+said/iu;
 const NEG=/\b(?:not|never|dont|don't|didn't|did not|no|na|refused)\b/iu;
-const EDU=/\b(?:educational|education|awareness|training|news|example of|scammers often|fraudsters)\b|ठग|समाचार|जागरूकता/iu;
+const EDU=/\b(?:educational|education|awareness|training|news|example of|scammers often|fraudsters often)\b|(?:बेटे|बेटी|दोस्त).{0,24}ठग|समाचार|जागरूकता/iu;
 const VERIFIED=/\b(?:i called|user initiated|independently)\b.*\b(?:official|verified)\b|\b(?:official|verified)\b.*\b(?:support app|portal|branch)\b/iu;
 
 function secretDemand(t:string):boolean{
   if(!SECRET.test(t))return false;
+  // A request initiated by the user to a bank is not a caller solicitation.
+  if(/^\s*(?:i|we|user)\s+(?:asked|requested)\b.{0,35}\b(?:bank|branch|official portal)\b/iu.test(t)
+    &&!/\b(?:caller|they|he|she)\s+(?:asked|demanded|requested)\b/iu.test(t))return false;
   if(/(?:delivery|parcel|order)\s*(?:otp|code)/iu.test(t)&&!/\b(?:banking|bank|card|upi|cvv|pin)\b/iu.test(t))return false;
   if(/\b(?:not|never|no|didn't|did not)\b.{0,30}\b(?:ask|asked|request|said|tell|share|send)\b/iu.test(t)
     ||/\b(?:otp|cvv|pin|password)\b.{0,22}\b(?:not|dont|don't|na|never)\b.{0,12}\b(?:ask|asked|tell|share|give|told)\b/iu.test(t)
@@ -85,7 +88,7 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     const educationalClause=EDU.test(t);
     const verifiedClause=VERIFIED.test(t) || (verified && /\bofficial support app\b/iu.test(t));
     const h=educationalClause?{}:harmFor(t,verifiedClause);
-    if(!educationalClause&&deviceContext&&/\b(?:already installed|installed)\b/iu.test(t)&&
+    if(!educationalClause&&!verifiedClause&&deviceContext&&/\b(?:already installed|installed)\b/iu.test(t)&&
         !/\b(?:refused|not installed|didn't install|did not install)\b/iu.test(t))h.device=hint(true);
     for(const kind of Object.keys(h) as HarmKind[]){const v=h[kind];if(v){harms[kind]=combine(harms[kind],v);if(v.positive||v.uncertain)add('harm',span);}}
     if(BANK.test(t))playbooks.add('BANK_KYC');
@@ -94,7 +97,8 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     const a=AUTH.test(t);const v=VIDEO.test(t);
     const p=paymentDemand(t)||(!NEG.test(t)&&callerContext&&/\b(?:money send|send money|pay now|deposit)\b/iu.test(t));
     const s=secretDemand(t);const iso=isolation(t)&&!/(?:\b(?:otp|pin|cvv|password)\b.{0,20}\banyone\b|\banyone\b.{0,15}\b(?:otp|pin|cvv|password)\b)/iu.test(t);
-    const ctrl=control(t);const thr=THREAT.test(t)&&!/\b(?:no|not|never)\b.{0,16}\bthreat\b/iu.test(t);
+    const ctrl=control(t);const thr=THREAT.test(t)&&!/\b(?:no|not|never)\b.{0,16}\bthreat\b/iu.test(t)&&
+      (DEMAND.test(t)||callerContext||/\b(?:threat|threatened|will close|under police threat)\b|वरना|घर आएगी/iu.test(t));
     const ar=remoteArrest(t)&&!/\b(?:not|never)\b.{0,15}\barrest/iu.test(t);
     authority ||= a;pretextVideo ||= a&&v;
     callerContext ||= DEMAND.test(t)||/\b(?:caller|officer)\b/iu.test(t);
@@ -109,7 +113,15 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
     if(/\bpin\b/iu.test(t)&&/\b(?:credit|receive|receiving|collect request|refund)\b/iu.test(t)&&/\b(?:enter|approve|type)\b/iu.test(t)&&!NEG.test(t)){
       pinReceive=true;playbooks.add('PAYMENT');add('pin-to-receive',span);
     }
-    if(FORWARD.test(t)){playbooks.add('FORWARDING');if((DEMAND.test(t)||/\bdial\b/iu.test(t))&&!/\b(?:not|dont|don't|never)\b.{0,18}\b(?:dial|enable|forward)\b/iu.test(t)){forward=true;add('forwarding-demand',span);}}
+    if(FORWARD.test(t)){
+      playbooks.add('FORWARDING');
+      // A report of an already-enabled feature is harm, not an instruction.
+      const instruction=/\b(?:dial|enable|activate|turn on)\b/iu.test(t) &&
+        (DEMAND.test(t)||callerContext||/\b(?:unknown caller|caller)\b/iu.test(t));
+      if(instruction&&!/\b(?:not|dont|don't|never)\b.{0,18}\b(?:dial|enable|forward)\b/iu.test(t)){
+        forward=true;add('forwarding-demand',span);
+      }
+    }
     if(DEVICE.test(t)){
       playbooks.add('DEVICE');
       const request=(DEMAND.test(t)||/\b(?:install|share screen)\b/iu.test(t))&&/\b(?:install|screen share|screen sharing|remote control|share screen|made)\b/iu.test(t)&&
