@@ -17,7 +17,8 @@ import type { ClipId } from '../content/contracts';
 import { Icon, VoiceBars } from './Visuals';
 import { ContextAssist } from './ContextAssist';
 import { ContextOwnership } from '../ai/ownership';
-import { AgeStep,IssueStep,ISSUE_PROMPT } from './Journey';
+import { AgeStep,IssueStep,ScamGuideStep,ISSUE_PROMPT } from './Journey';
+import type { ScamGuide } from '../content/scam-library';
 import type { Issue,JourneyStage } from './Journey';
 
 const URGENT_AUDIO_LABEL: Partial<Record<ClipId,string>>={
@@ -41,6 +42,7 @@ export function App() {
   const [state,dispatch]=useReducer(incidentReducer,undefined,initialIncident);
   const [stage,setStage]=useState<JourneyStage>('age');
   const [issue,setIssue]=useState<Issue>('call');
+  const [selectedGuide,setSelectedGuide]=useState<ScamGuide|null>(null);
   const [draft,setDraft]=useState(emptyDraft);
   const [notice,setNotice]=useState('');
   const [view,setView]=useState<View>('case');
@@ -181,11 +183,11 @@ export function App() {
   }
   function reset(toIssue=true){
     if(moreMenu.current)moreMenu.current.open=false;
-    setStage(toIssue?'issue':'flow');setIssue('call');setView('case');send({type:'reset'});setDraft(emptyDraft());setNotice('');setShowFallback(false);setEditingExample(false);
+    setSelectedGuide(null);setStage(toIssue?'issue':'flow');setIssue('call');setView('case');send({type:'reset'});setDraft(emptyDraft());setNotice('');setShowFallback(false);setEditingExample(false);
     if(!toIssue)send({type:'enter-post-call'});
   }
   function chooseIssue(value:Issue){
-    setIssue(value);setStage('flow');setView('case');setNotice('');
+    setSelectedGuide(null);setIssue(value);setStage('flow');setView('case');setNotice('');
     send({type:'enter-post-call'});
     // Only the explicit actual-loss choice is a factual harm answer. All other
     // choices personalize the prompt, not the detector or risk classification.
@@ -309,13 +311,13 @@ export function App() {
     </header>
     <button type="button" className="emergency primary" onClick={()=>{
       if(isExample)reset(false);
-      setStage('flow');setIssue('loss');setView('case');send({type:'enter-post-call'});send({type:'emergency'});setNotice('');setDraft(emptyDraft());setShowFallback(false);setEditingExample(false);
+      setSelectedGuide(null);setStage('flow');setIssue('loss');setView('case');send({type:'enter-post-call'});send({type:'emergency'});setNotice('');setDraft(emptyDraft());setShowFallback(false);setEditingExample(false);
     }}>
       <Icon name="alert"/>पैसे भेज दिए या खाते से कटे?<Icon name="arrow"/>
     </button></div>
 
     <p role="status" className="status" aria-live="polite">{notice}</p>
-    {stage==='age'?<AgeStep advance={()=>setStage('issue')}/>:stage==='issue'?<IssueStep choose={chooseIssue} practice={()=>{setStage('flow');send({type:'enter-post-call'});changeView('examples');}}/>:<>
+    {stage==='age'?<AgeStep advance={()=>setStage('issue')}/>:stage==='issue'?<IssueStep choose={chooseIssue} openGuide={guide=>{setSelectedGuide(guide);setStage('guide');}} practice={()=>{setStage('flow');send({type:'enter-post-call'});changeView('examples');}}/>:stage==='guide'&&selectedGuide?<ScamGuideStep guide={selectedGuide} back={()=>{setSelectedGuide(null);setStage('issue');}} describe={chooseIssue} urgent={()=>chooseIssue('loss')}/>:<>
     <div className="view-heading"><h2 ref={viewTitle} tabIndex={-1}>{currentView==='examples'?'काल्पनिक उदाहरण':currentView==='report'?'रिपोर्ट और सहायता':currentView==='family'?'परिवार से मदद':currentView==='privacy'?'आपकी गोपनीयता':onQuestions?'कुछ जरूरी बातें':state.screen==='listening'?'आप बोल रहे हैं':isResult?'आपका आकलन':ISSUE_PROMPT[issue]}</h2>
       {currentView!=='case'&&<button type="button" className="quiet back-link" onClick={()=>changeView('case')}>जाँच पर वापस</button>}
     </div>
