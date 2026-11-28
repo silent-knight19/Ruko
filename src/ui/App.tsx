@@ -108,7 +108,9 @@ export function App() {
       {!guidance.harm.modules.length&&<Prevention guidance={guidance}/>}
     </>}
     {isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
-    {isResult&&<Questions key={state.sessionId} state={state} guidance={guidance} dispatch={dispatch}/>}
+    <div id="incident-questions" key="incident-questions">
+      {isResult?<Questions key={state.sessionId+':'+state.revision} state={state} guidance={guidance} dispatch={dispatch}/>:null}
+    </div>
     {state.emergency&&<button type="button" className="quiet" onClick={()=>dispatch({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
     <section className="panel">
       <button type="button" className="secondary" aria-expanded={examples} onClick={()=>setExamples(v=>!v)}>उदाहरण / स्थिति चुनें</button>

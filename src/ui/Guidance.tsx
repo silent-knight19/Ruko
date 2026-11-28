@@ -77,13 +77,14 @@ export function Questions({state,guidance,dispatch}:{state:IncidentState;guidanc
     const analysis=analyze(d.sanitized,fact);
     if(analysis)dispatch({type:'clarify-risk',token:revisionToken(state),fact,analysis});
   };
-  return <section className="panel" aria-labelledby="questions-title"><h2 id="questions-title">कुछ जरूरी बातें</h2>
+  const questionOrder=[...new Set<HarmKind|'risk'>([
+    ...(guidance.offerExposureQuestion?['credential' as const]:[]),
+    ...(riskQuestion?['risk' as const]:[]),
+    ...guidance.harm.questions,
+  ])];
+  return <section className="panel" data-question-panel aria-labelledby="questions-title"><h2 id="questions-title">कुछ जरूरी बातें</h2>
     <p>जवाब देना जरूरी नहीं है। मदद अभी भी ले सकते हैं।</p>
-    {[
-      ...(guidance.offerExposureQuestion?['credential' as const]:[]),
-      ...(riskQuestion?['risk' as const]:[]),
-      ...guidance.harm.questions.filter(k=>k!=='credential'||!guidance.offerExposureQuestion),
-    ].map(kind=>kind==='risk'&&riskQuestion?
+    {questionOrder.map(kind=>kind==='risk'&&riskQuestion?
       <fieldset key="risk" data-risk-question><legend>{RISK_QUESTION[riskQuestion]}</legend>
         <AnswerButtons onAnswer={clarify}/><button type="button" className="quiet" onClick={()=>clarify('unknown')}>यह सवाल छोड़ें</button>
       </fieldset>:kind!=='risk'?

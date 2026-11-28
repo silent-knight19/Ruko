@@ -76,14 +76,14 @@ async function describe(text){
 async function answer(kind,value){
   const label=['yes','no','unknown'][value-1];
   assert.ok(label);
-  const selector='[data-harm="'+kind+'"] [data-answer-mode="ordinary"][data-answer="'+label+'"]';
+  const selector='#incident-questions [data-harm="'+kind+'"] [data-answer-mode="ordinary"][data-answer="'+label+'"]';
   await clickSelector(selector);
-  const field='[data-harm="'+kind+'"]';
+  const field='#incident-questions [data-harm="'+kind+'"]';
   try{
-    await expectPage('document.querySelector('+JSON.stringify(field)+')?.dataset.selectedAnswer==='+JSON.stringify(label)+'&&document.querySelector('+JSON.stringify(selector)+')?.getAttribute("aria-pressed")==="true"','Harm selection did not commit: '+kind+'/'+label);
+    await expectPage('document.querySelectorAll("[data-question-panel]").length===1&&document.querySelectorAll('+JSON.stringify('[data-harm="'+kind+'"]')+').length===1&&document.querySelector('+JSON.stringify(field)+')?.dataset.selectedAnswer==='+JSON.stringify(label)+'&&document.querySelector('+JSON.stringify(selector)+')?.getAttribute("aria-pressed")==="true"','Harm selection or unique field did not commit: '+kind+'/'+label);
   }catch(error){
     const diagnostic=await evaluate('Array.from(document.querySelectorAll("[data-harm]")).map(e=>({kind:e.dataset.harm,selected:e.dataset.selectedAnswer,conflict:e.dataset.conflict,buttons:Array.from(e.querySelectorAll("[data-answer]")).map(b=>[b.dataset.answer,b.getAttribute("aria-pressed")])}))');
-    console.log('Harm control diagnostic (synthetic state only): '+JSON.stringify(diagnostic));
+    console.log('Harm control diagnostic (synthetic state only): '+JSON.stringify({fields:diagnostic,panels:await evaluate('document.querySelectorAll("[data-question-panel]").length'),hosts:await evaluate('document.querySelectorAll("#incident-questions").length'),roots:await evaluate('document.querySelectorAll("[data-app=ruko]").length')}));
     throw error;
   }
 }
@@ -155,6 +155,7 @@ try{
   await answer('credential',1);
   await expectPage('Boolean(document.querySelector("[data-action=bank-now]"))','Credential exposure did not route');
   assert.equal(await evaluate('document.querySelector("[data-urgent]").compareDocumentPosition(document.querySelector("[data-verdict]"))&4'),4);
+  assert.equal(await evaluate('document.querySelectorAll("[data-harm]").length'),3);
   await reset();
   // X05: contradiction remains urgent until explicit correction.
   await describe('An unauthorized debit occurred');
