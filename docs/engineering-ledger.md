@@ -57,3 +57,5 @@ Remediation candidate: contextual fragment/mixed-token masking, additional loss/
 CI 46128856553 typecheck failed on new regression test using unimported reducer name; use existing reduce alias. Additional review separated later payment refusal, constrained bare paid to suspicious context, distinguished active sharing from a request, retained punctuation context in typed continuation, added real browser retry/explicit reset/correction and masking assertions. Full suite required. No frozen fixture changes.
 
 CI 46128937856: typecheck passed, lint rejected joiners inside character classes; browser mixed-code assertion failed. Normalize zero-width separators outside character classes, prioritize entire mixed tokens before numeric fragments, add full typed replacement regression; retain browser assertion. Exact browser root cause requires rerun.
+
+CI 46129812798: typecheck and lint passed; 449/450 tests passed. Missing passive credential-demand syntax ('CVV requested') after a protective clause; add requested/demanded to post-object request verbs and corresponding negation guard. Full retest required.

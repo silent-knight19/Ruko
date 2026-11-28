@@ -26,11 +26,11 @@ function secretDemand(t:string):boolean{
     &&!/\b(?:caller|they|he|she)\s+(?:asked|demanded|requested)\b/iu.test(t))return false;
   if(/(?:delivery|parcel|order)\s*(?:otp|code)/iu.test(t)&&!/\b(?:banking|bank|card|upi|cvv|pin)\b/iu.test(t))return false;
   if(/\b(?:not|never|no|didn't|did not)\b.{0,30}\b(?:ask|asked|request|said|tell|share|send)\b/iu.test(t)
-    ||/\b(?:otp|cvv|pin|password)\b.{0,22}\b(?:not|dont|don't|na|never)\b.{0,12}\b(?:ask|asked|tell|share|give|told)\b/iu.test(t)
+    ||/\b(?:otp|cvv|pin|password)\b.{0,22}\b(?:not|dont|don't|na|never)\b.{0,12}\b(?:ask|asked|requested|demanded|tell|share|give|told)\b/iu.test(t)
     ||/\b(?:dont|don't|na|never)\b.{0,15}\b(?:tell|share|give)\b/iu.test(t)) return false;
   // A request and the user's later refusal are not the same proposition.
   return /\b(?:asked|ask|asks|asking|demanded|requested|demands)\b.{0,35}\b(?:otp|cvv|pin|password)\b/iu.test(t)
-    ||/\b(?:otp|cvv|pin|password)\b.{0,30}\b(?:asked|ask|tell|share|give|send)\b/iu.test(t)
+    ||/\b(?:otp|cvv|pin|password)\b.{0,30}\b(?:asked|ask|requested|demanded|tell|share|give|send)\b/iu.test(t)
     ||/\b(?:tell|share|give|send)\b.{0,28}\b(?:otp|cvv|pin|password)\b/iu.test(t);
 }
 function paymentDemand(t:string):boolean{
