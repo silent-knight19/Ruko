@@ -27,8 +27,8 @@ function schemaForGemini(){
 async function boundedJson(response:Response):Promise<unknown>{
   if(!response.body)throw Error('empty response');
   const length=response.headers.get('content-length');
-  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX_RESPONSE_BYTES)){await response.body.cancel();throw Error('response size');}
-  if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')??'')){await response.body.cancel();throw Error('response type');}
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX_RESPONSE_BYTES)){discard(response);throw Error('response size');}
+  if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')??'')){discard(response);throw Error('response type');}
   const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
   let bytes=0,text='';
   try{
@@ -41,7 +41,7 @@ async function boundedJson(response:Response):Promise<unknown>{
     }
     text+=decoder.decode();
     return JSON.parse(text) as unknown;
-  }finally{try{await reader.cancel();}catch{/* response already closed */}reader.releaseLock();}
+  }finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
 }
 /** Bound the caller's wait even if a transport/stream is late to observe abort. */
 function abortable<T>(work:Promise<T>,signal:AbortSignal):Promise<T>{
