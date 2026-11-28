@@ -34,9 +34,9 @@ export function Verdict({state}:{state:IncidentState}) {
   const score=scamWarningScore(risk),evidence=reportEvidence(d.analysis,d.sanitized.text,d.clarification);
   return <section className={'panel verdict '+risk.toLowerCase()} aria-labelledby="result-title" data-verdict={risk}>
     {!d.confirmed&&<p className="section-kicker">प्रारंभिक आकलन</p>}
-    <h2 id="result-title" tabIndex={-1}>{risk==='UNCLEAR'?'अभी तय नहीं कर पाए।':VERDICT[risk]}</h2>
+    <h2 id="result-title" tabIndex={-1}>{risk==='UNCLEAR'?'स्पष्ट धोखाधड़ी की पुष्टि नहीं हुई।':VERDICT[risk]}</h2>
     <div className="score-card" data-warning-score={score??'insufficient'}>
-      <div><p className="section-kicker">धोखे के संकेतों का स्कोर</p><p className="score-number">{score===null?'पर्याप्त जानकारी नहीं':<>{score}<span> / 10</span></>}</p></div>
+      <div><p className="section-kicker">स्थानीय जाँच का स्कोर</p><p className="score-number">{score===null?'अभी स्कोर तय नहीं':<>{score}<span> / 10</span></>}</p></div>
       {score!==null&&<div className="score-track" aria-hidden="true">{Array.from({length:10},(_,i)=><span key={i} className={i<score?'filled':''}/>)}</div>}
       <p>यह संकेतों का स्तर है, धोखे की प्रतिशत संभावना या पक्का फैसला नहीं।</p>
       <details><summary>स्कोर कैसे तय हुआ?</summary><p>गंभीर संकेत: 9/10। संभावित धोखा: 6/10। अपर्याप्त जानकारी: स्कोर नहीं। कोई भी स्कोर व्यक्ति की पहचान या सुरक्षा की पुष्टि नहीं करता।</p></details>

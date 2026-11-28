@@ -55,13 +55,13 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     expect(speechAvailability(false,standard)).toBe('insecure');
     expect(speechAvailability(true,standard)).toBeNull();
   });
-  it('sets hi-IN, continuous=false, interimResults=true and starts only on explicit call',()=>{
+  it('sets hi-IN, continuous=true, interimResults=true and starts only on explicit call',()=>{
     const h=harness();
     expect(h.instances).toHaveLength(0);
     expect(h.capture.start()).toBeNull();
     expect(h.instances).toHaveLength(1);
     expect(h.instances[0]?.lang).toBe('hi-IN');
-    expect(h.instances[0]?.continuous).toBe(false);
+    expect(h.instances[0]?.continuous).toBe(true);
     expect(h.instances[0]?.interimResults).toBe(true);
     expect(h.instances[0]?.starts).toBe(1);
     expect(h.capture.start()).toBe('failed');
@@ -116,13 +116,13 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     vi.advanceTimersByTime(4000);
     h.instances[0]?.emit(0,[{text:'कॉल आया',final:true}]);h.instances[0]?.end();
     expect(h.ends[0]?.canContinue).toBe(true);
-    expect(h.ends[0]?.secondsLeft).toBe(26);
+    expect(h.ends[0]?.secondsLeft).toBe(56);
     expect(h.instances).toHaveLength(1);
     expect(h.capture.start(true)).toBeNull();
     vi.advanceTimersByTime(7000);
     h.instances[1]?.emit(0,[{text:'पैसे मांगे',final:true}]);h.instances[1]?.end();
     expect(h.ends[1]?.final?.text).toBe('कॉल आया पैसे मांगे');
-    expect(h.ends[1]?.secondsLeft).toBe(19);
+    expect(h.ends[1]?.secondsLeft).toBe(49);
   });
   it('T36 does not strip negation repeated across intentional segment boundaries',()=>{
     const h=harness();h.capture.start();
@@ -214,7 +214,7 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     resultListener?.({ resultIndex:0,results:[Object.assign([{ transcript:'OTP 849201' }],{ isFinal:true })] } as RecognitionEventLike);
     endListener?.();
     expect(h.ends).toHaveLength(0);
-    expect(h.capture.remainingMs).toBe(30000);
+    expect(h.capture.remainingMs).toBe(60000);
   });
   it('does not let late events from a previous instance overwrite an intentional new retry',()=>{
     const h=harness();h.capture.start();
@@ -259,8 +259,11 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     expect((instance as FakeRecognition|null)?.aborts).toBe(1);
     expect(capture.active).toBe(false);
   });
-  it('cumulative 30 second timer stops, never automatically restarts',()=>{
+  it('cumulative 60 second timer stops, never automatically restarts',()=>{
     const h=harness();h.capture.start();
+    vi.advanceTimersByTime(30000);
+    expect(h.capture.active).toBe(true);
+    expect(h.updates.at(-1)?.secondsLeft).toBe(30);
     vi.advanceTimersByTime(30000);
     expect(h.instances[0]?.aborts).toBe(1);
     expect(h.capture.active).toBe(false);
@@ -270,10 +273,10 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     expect(h.capture.start(true)).toBe('failed');
     expect(h.instances).toHaveLength(1);
   });
-  it('continuations preserve a single 30 second budget across multiple browser ends',()=>{
+  it('continuations preserve a single 60 second budget across multiple browser ends',()=>{
     const h=harness();h.capture.start();
     h.instances[0]?.emit(0,[{text:'पहला',final:true}]);
-    vi.advanceTimersByTime(24000);h.instances[0]?.end();
+    vi.advanceTimersByTime(54000);h.instances[0]?.end();
     h.capture.start(true);
     expect(h.instances[1]?.starts).toBe(1);
     vi.advanceTimersByTime(6000);
@@ -321,7 +324,7 @@ describe('Phase 2 security audit regressions',()=>{
     expect(h.ends[0]?.final?.text).toContain('500 रुपये');
   });
   it('manual stop near deadline cannot extend capture past the cumulative budget',()=>{
-    const h=harness();h.capture.start();vi.advanceTimersByTime(29900);
+    const h=harness();h.capture.start();vi.advanceTimersByTime(59900);
     h.capture.stop();vi.advanceTimersByTime(100);
     expect(h.capture.active).toBe(false);
     expect(h.instances[0]?.aborts).toBe(1);

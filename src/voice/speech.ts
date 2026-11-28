@@ -51,7 +51,8 @@ const nativeScheduler: SpeechScheduler = {
   clear: timer => clearTimeout(timer),
 };
 const BLANK: SanitizedDescription = { text: '', masks: [] };
-const BUDGET_MS = 30_000;
+export const SPEECH_BUDGET_MS = 60_000;
+const BUDGET_MS = SPEECH_BUDGET_MS;
 
 /** Check both vendor constructors at runtime; browser name never determines support. */
 export function browserRecognitionFactory(host: Window = window): RecognitionFactory | null {
@@ -146,7 +147,7 @@ export class SpeechCapture {
       this.scheduleTick(epoch);
     }, 1000);
   }
-  /** continuation retains the 30-second cumulative time and prior final segments. */
+  /** continuation retains the 60-second cumulative time and prior final segments. */
   start(continuation = false): SpeechFailure | null {
     if (this.active) return 'failed';
     if (!continuation) {
@@ -166,7 +167,7 @@ export class SpeechCapture {
     try {
       instance = this.factory();
       instance.lang = 'hi-IN';
-      instance.continuous = false;
+      instance.continuous = true;
       instance.interimResults = true;
       instance.onresult = event => {
         if (epoch !== this.generation || this.current !== instance) return;

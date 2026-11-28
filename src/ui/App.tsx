@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { initialIncident, incidentReducer, incidentGuidance, canUseContext, incidentAudioPlan, isCurrentPlayback, playbackToken, isCurrentRecognition, recognitionToken, revisionToken } from '../app/incident';
 import { descriptionEvent, editDraft, emptyDraft } from '../app/description';
 import { analyze } from '../domain/analyze';
-import { SpeechCapture, browserRecognitionFactory, speechAvailability } from '../voice/speech';
+import { SpeechCapture, SPEECH_BUDGET_MS, browserRecognitionFactory, speechAvailability } from '../voice/speech';
 import type { SpeechEnd } from '../voice/speech';
 import type { IncidentEvent, IncidentState, OperationToken } from '../app/incident';
 import { DISCLAIMER, PRIVACY, SCENARIOS } from '../content/hindi';
@@ -57,7 +57,7 @@ export function App() {
   const [showFallback,setShowFallback]=useState(false);
   const [editingExample,setEditingExample]=useState(false);
   const [voicePreview,setVoicePreview]=useState(emptyDraft);
-  const [voiceSeconds,setVoiceSeconds]=useState(30);
+  const [voiceSeconds,setVoiceSeconds]=useState(SPEECH_BUDGET_MS/1000);
   const [canContinue,setCanContinue]=useState(false);
   const [audioStatus,setAudioStatus]=useState<AudioStatus>('idle');
   const [speechReady,setSpeechReady]=useState(kokoroAssetsReady);
@@ -104,7 +104,7 @@ export function App() {
   const guidance=incidentGuidance(state);
   const isResult=state.screen==='review-result'||state.screen==='action'||state.screen==='clarification';
   const isExample=state.description?.source==='scenario';
-  const matchedGuide=floatingJourney&&state.description&&!isExample&&!guidance.harm.modules.length&&!guidance.offerExposureQuestion?matchScamGuide(state.description.sanitized.text):undefined;
+  const matchedGuide=floatingJourney&&state.description&&state.description.analysis.risk!=='UNCLEAR'&&!isExample&&!guidance.harm.modules.length&&!guidance.offerExposureQuestion?matchScamGuide(state.description.sanitized.text):undefined;
   const audioPreview=incidentAudioPlan({...state,callStatus:'inactive',visible:true,recognition:'idle',audioIntent:{kind:'playlist',origin:'explicit'}});
   const audioAllowed=speechReady&&state.callStatus==='inactive'&&state.visible&&state.recognition==='idle'&&audioPreview.length>0;
   const audioBusy=audioStatus==='loading'||audioStatus==='playing';
@@ -166,6 +166,7 @@ export function App() {
           if(analysis){
             send({type:'recognition-ended',token,result:{sanitized:result.final,analysis},suppressAutoplay:!result.nativeEnded});
             setVoiceDialog(false);dialogOrigin.current=null;
+            if(result.provisional){setNotice('कुछ आखिरी शब्द पक्के नहीं मिले। जरूरत हो तो विवरण सुधारें या और बोलें।');}
           }else send({type:'recognition-ended',token});
         }else{
           send({type:'recognition-ended',token});
@@ -174,7 +175,8 @@ export function App() {
             setNotice('आखिरी शब्द पक्के नहीं मिले। छिपाया हुआ विवरण सुधारकर आकलन देखें।');
           }
         }
-        if(result.reason==='limit')setNotice('30 सेकंड की सीमा पूरी हुई। विवरण जाँचिए या नया प्रयास करें।');
+        if(result.reason==='ended'&&result.canContinue)setNotice('ब्राउज़र ने सुनना रोक दिया। बाकी समय में और बोल सकते हैं।');
+        if(result.reason==='limit')setNotice('60 सेकंड की सीमा पूरी हुई। विवरण जाँचिए या नया प्रयास करें।');
         else if(result.reason!=='ended' && !result.provisional)setNotice(errorCopy[result.reason]);
         else if(!result.final && !result.provisional)setNotice('कोई पक्का विवरण नहीं मिला। दोबारा बोलिए या लिखिए।');
       },
@@ -268,7 +270,7 @@ export function App() {
     stateRef.current=next;
     dispatch({type:'start-recognition'});
     setVoicePreview(emptyDraft());
-    setVoiceSeconds(Math.ceil((continuation?adapter.remainingMs:30_000)/1000));
+    setVoiceSeconds(Math.ceil((continuation?adapter.remainingMs:SPEECH_BUDGET_MS)/1000));
     setCanContinue(false);setNotice('');
     const error=adapter.start(continuation);
     if(error){
@@ -352,8 +354,8 @@ export function App() {
       {state.screen==='listening'&&<div className="capture-panel">
         <div className="capture-meter"><span className="capture-orb"><Icon name="mic"/></span><VoiceBars listening={state.recognition==='listening'}/></div>
         <p className="capture-status">सुनने की स्थिति: {state.recognition==='stopping'?'रुक रहा है':'सुन रहे हैं'}</p>
-        <p data-voice-timer>बाकी समय: {voiceSeconds} सेकंड (कुल सीमा 30 सेकंड)</p>
-        <progress className="voice-progress" aria-label="बोलने का बाकी समय" max={30} value={Math.max(0,Math.min(30,voiceSeconds))}/>
+        <p data-voice-timer>बाकी समय: {voiceSeconds} सेकंड (कुल सीमा 60 सेकंड)</p>
+        <progress className="voice-progress" aria-label="बोलने का बाकी समय" max={SPEECH_BUDGET_MS/1000} value={Math.max(0,Math.min(SPEECH_BUDGET_MS/1000,voiceSeconds))}/>
         <p className="transcript" data-voice-interim aria-live="off">{voicePreview.text||'आपकी आवाज़ के शब्द यहाँ दिखेंगे।'}</p>
         <p>यह अभी अंतिम विवरण नहीं है।</p>
         <button type="button" className="primary" disabled={state.recognition==='stopping'} onClick={stopMic}>बात पूरी हुई</button>
@@ -411,7 +413,7 @@ export function App() {
       </div>
     </div>:null}
     {onCase&&isResult&&state.description&&<Verdict state={state}/>}
-    {onCase&&isResult&&!matchedGuide&&canUseContext(state)&&<ContextAssist liveOnly={floatingJourney} primary key={'context:'+state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
+    {onCase&&isResult&&canUseContext(state)&&<ContextAssist liveOnly={floatingJourney} primary key={'context:'+state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
     {isResult&&(onQuestions||onCase&&priorityQuestions)&&<div id="incident-questions">
       <Questions key={state.sessionId+':'+state.revision+':'+(onQuestions?'all':'priority')} state={state} guidance={guidance} dispatch={send} priorityOnly={!onQuestions}/>
     </div>}

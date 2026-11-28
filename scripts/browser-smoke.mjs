@@ -593,7 +593,8 @@ try{
   await click('बोलिए');
   await expectPage('document.querySelector("main").dataset.screen==="listening"','Speech capture not started');
   assert.equal(await evaluate('window.__rukoSpeechStarts'),1);
-  assert.equal(await evaluate('window.__rukoSpeech.continuous'),false);
+  assert.equal(await evaluate('window.__rukoSpeech.continuous'),true);
+  assert.ok(await evaluate('document.querySelector("[data-voice-timer]").textContent.includes("60 सेकंड")'),'60-second recording limit missing');
   assert.equal(await evaluate('window.__rukoSpeech.lang'),'hi-IN');
   assert.equal(await evaluate('document.querySelector("progress.voice-progress").max'),30);
   assert.equal(await evaluate('document.querySelector(".capture-meter .voice-bars").getAttribute("aria-hidden")'),'true');
@@ -693,7 +694,7 @@ try{
       if(path==='/api/context/capabilities')return Promise.resolve(new Response(JSON.stringify({version:'1',enabled:true,mode:window.__aiOptIn?'opt-in':'synthetic-only',providers:window.__aiOptIn?['groq']:['groq','gemini']}),{headers:{'content-type':'application/json'}}));
       if(path!=='/api/context/extract')return native(path,init);
       const req=JSON.parse(init.body);window.__aiRequests.push(req);
-      const respond=()=>new Response(JSON.stringify({ok:true,requestId:req.requestId,provider:req.providerOrder.at(-1),extraction:{version:'1',candidates:[{clauseId:'c1',quote:'sent a link',behavior:'SUSPICIOUS_LINK_REQUEST',actor:'CALLER',assertion:'AFFIRMED_REQUEST'}]}}),{headers:{'content-type':'application/json'}});
+      const respond=()=>new Response(JSON.stringify({ok:true,requestId:req.requestId,provider:req.providerOrder.at(-1),extraction:{version:'1',candidates:req.clauses.some(c=>c.text.includes('शाखा'))?[]:[{clauseId:'c1',quote:'sent a link',behavior:'SUSPICIOUS_LINK_REQUEST',actor:'CALLER',assertion:'AFFIRMED_REQUEST'}]}}),{headers:{'content-type':'application/json'}});
       init.signal.addEventListener('abort',()=>window.__aiAborts++,{once:true});
       if(window.__aiMode==='hold')return new Promise(resolve=>{window.__aiResolve=()=>resolve(respond());});
       return Promise.resolve(respond());
@@ -780,6 +781,17 @@ try{
   assert.deepEqual(await evaluate('window.__aiRequests.at(-1).providerOrder'),['groq']);
   await clickSelector('[data-ai-answer=yes]');
   await expectPage('Boolean(document.querySelector("[data-context-confirmed]"))','Confirmed AI fact was not merged');
+  await resetToIssues();
+  await clickSelector('[data-floating-mic]');
+  await clickSelector('[data-voice-dialog] button.mic');
+  await evaluate('window.__rukoEmit("बैंक ने KYC के लिए अपनी शाखा में आने को कहा। उन्होंने कोई OTP नहीं माँगा।",true)');
+  await expectPage('document.querySelector("[data-verdict]")?.dataset.verdict==="UNCLEAR"&&!document.querySelector("[data-matched-guide]")&&Boolean(document.querySelector("[data-ai-open]"))','Neutral KYC topic suppressed AI or showed a misleading scam guide');
+  await clickSelector('[data-ai-open]');
+  await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="preview"','Neutral KYC consent missing');
+  await clickSelector('[data-ai-send]');
+  await expectPage('document.querySelector("[data-ai-warning-score]")?.dataset.aiWarningScore==="0"','Completed AI with no detected requests must display zero detected indicators');
+  assert.equal(await evaluate('document.querySelector("[data-verdict]").dataset.verdict'),'UNCLEAR','Zero detected indicators must not prove safety');
+  await assertLayout(320);
   console.log('Floating mic drag, modal cancellation, local topic cache and consented Groq mock fallback passed.');
   await reset();
   // Runtime TTS: no MP3 is served. This standard CI run has no model

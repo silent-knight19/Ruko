@@ -10,8 +10,8 @@ export interface ContextCandidate {readonly clauseId:string;readonly quote:strin
 export interface ContextExtraction {readonly version:'1';readonly candidates:readonly ContextCandidate[]}
 export const MAX_CONTEXT_BYTES=8192;
 export const MAX_CLAUSES=8;
-export const MAX_CLAUSE_POINTS=400;
-export const MAX_TOTAL_POINTS=1200;
+export const MAX_CLAUSE_POINTS=1200;
+export const MAX_TOTAL_POINTS=1800;
 export const MAX_CANDIDATES=4;
 export const MAX_QUOTE_POINTS=160;
 export function exactObject(value:unknown,keys:readonly string[]):value is Record<string,unknown>{
