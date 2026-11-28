@@ -11,6 +11,16 @@ import { Baseline, FamilyPreview, Prevention, Questions, Urgent, Verdict } from 
 import type { CallStatus } from '../domain/types';
 
 const CALL_OPTIONS: readonly [CallStatus,string][] = [['active','हाँ'],['inactive','नहीं / कॉल काट दी'],['unknown','पता नहीं']];
+const errorCopy:Record<Exclude<SpeechEnd['reason'],'ended'|'limit'>,string>={
+  unsupported:'इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। लिखकर बताइए या उदाहरण चुनें।',
+  insecure:'माइक के लिए HTTPS या localhost खोलें। लिखकर बताने की सुविधा उपलब्ध है।',
+  denied:'माइक की अनुमति नहीं मिली। ब्राउज़र की अनुमति देखें या लिखकर बताइए।',
+  network:'आवाज़ पहचान सेवा से संपर्क नहीं हुआ। फिर कोशिश करें या लिखें।',
+  'no-speech':'कोई साफ़ आवाज़ नहीं मिली। फिर बोलिए या लिखें।',
+  aborted:'आवाज़ पहचान रुक गई। लिखकर बताइए या दोबारा बोलिए।',
+  failed:'आवाज़ पहचान शुरू या पूरी नहीं हो सकी। लिखकर बताइए।',
+};
+
 export function App() {
   const [state,dispatch]=useReducer(incidentReducer,undefined,initialIncident);
   const [draft,setDraft]=useState(emptyDraft);
@@ -37,15 +47,6 @@ export function App() {
     stateRef.current=incidentReducer(stateRef.current,event);
     dispatch(event);
   }
-  const errorCopy:Record<Exclude<SpeechEnd['reason'],'ended'|'limit'>,string>={
-    unsupported:'इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। लिखकर बताइए या उदाहरण चुनें।',
-    insecure:'माइक के लिए HTTPS या localhost खोलें। लिखकर बताने की सुविधा उपलब्ध है।',
-    denied:'माइक की अनुमति नहीं मिली। ब्राउज़र की अनुमति देखें या लिखकर बताइए।',
-    network:'आवाज़ पहचान सेवा से संपर्क नहीं हुआ। फिर कोशिश करें या लिखें।',
-    'no-speech':'कोई साफ़ आवाज़ नहीं मिली। फिर बोलिए या लिखें।',
-    aborted:'आवाज़ पहचान रुक गई। लिखकर बताइए या दोबारा बोलिए।',
-    failed:'आवाज़ पहचान शुरू या पूरी नहीं हो सकी। लिखकर बताइए।',
-  };
   const brandTitle=useRef<HTMLHeadingElement>(null);
   const gate=useRef<HTMLFieldSetElement>(null);
   const screenTitle=useRef<HTMLHeadingElement>(null);
