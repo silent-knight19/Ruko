@@ -27,8 +27,8 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const pending=new Map();
 let id=0;
 const external=[],errors=[];
-async function waitFor(fn,message){
-  for(let i=0;i<100;i++){
+async function waitFor(fn,message,attempts=100){
+  for(let i=0;i<attempts;i++){
     const result=await fn();
     if(result)return result;
     await pause(100);
@@ -619,8 +619,9 @@ try{
   if(process.env.RUKO_REQUIRE_KOKORO==='1'){
     assert.equal(await evaluate('crossOriginIsolated && typeof SharedArrayBuffer === "function"'),true,'Model-bearing app must support WASM threading on localhost');
     console.log('Kokoro browser logical cores: '+await evaluate('navigator.hardwareConcurrency'));
-    await evaluate(`(()=>{const Native=window.Worker;window.__kokoroProbe=[];window.Worker=class extends Native{
+    await evaluate(`(()=>{const Native=window.Worker;window.__kokoroProbe=[];window.__kokoroEvents=[];for(const m of window.__rukoMedia){for(const type of ['playing','ended'])m.addEventListener(type,()=>window.__kokoroEvents.push({type,ms:Math.round(performance.now())}));}window.Worker=class extends Native{
       constructor(...args){super(...args);const start=performance.now();this.addEventListener('message',e=>window.__kokoroProbe.push({phase:e.data.progress??e.data.stage??(e.data.ok?'output':'unknown'),clip:e.data.request?.clip,segment:e.data.request?.segment,ms:Math.round(performance.now()-start)}));this.addEventListener('error',()=>window.__kokoroProbe.push({phase:'worker-error',ms:Math.round(performance.now()-start)}));this._rukoStarted=start;}
+      postMessage(value,...rest){window.__kokoroProbe.push({phase:'request',clip:value.clip,segment:value.segment,ms:Math.round(performance.now()-this._rukoStarted)});return super.postMessage(value,...rest);}
       terminate(){window.__kokoroProbe.push({phase:'terminated',ms:Math.round(performance.now()-this._rukoStarted)});return super.terminate();}
     };return true;})()`);
     await click('सलाह सुनिए / फिर सुनिए');
@@ -628,6 +629,20 @@ try{
     const first=await evaluate('window.__kokoroProbe.find(p=>p.phase==="output")');
     assert.equal(first?.segment,0,'First native playback must be the first reviewed sentence');
     console.log('Kokoro first playback phases '+JSON.stringify(await evaluate('window.__kokoroProbe')));
+    // Require all three reviewed stop-first sentences to actually play to completion.
+    try{await waitFor(()=>evaluate('window.__kokoroEvents.filter(e=>e.type==="ended").length===3 && !document.querySelector("button.secondary[aria-describedby=audio-status]") && !Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="सलाह बंद करें")'),'Full Kokoro safety sequence did not complete',450);}catch(error){console.log('Kokoro full sequence diagnostics '+JSON.stringify(await evaluate('({phases:window.__kokoroProbe,events:window.__kokoroEvents,status:document.querySelector("#audio-status")?.textContent})')));throw error;}
+    const completed=await evaluate('({phases:window.__kokoroProbe.slice(),events:window.__kokoroEvents.slice()})');
+    assert.deepEqual(completed.phases.filter(p=>p.phase==='output').map(p=>p.segment),[0,1,2]);
+    assert.equal(completed.phases.filter(p=>p.phase==='terminated').length,0,'Completed worker was not retained');
+    console.log('Kokoro full sequence benchmark '+JSON.stringify(completed));
+    const replayAt=await evaluate('performance.now()');
+    await click('सलाह सुनिए / फिर सुनिए');
+    await expectPage('window.__kokoroEvents.filter(e=>e.type==="playing").length>=4','Warm replay did not start');
+    const replay=await evaluate('({phases:window.__kokoroProbe.slice(),event:window.__kokoroEvents.filter(e=>e.type==="playing")[3]})');
+    assert.ok(replay.phases.some(p=>p.phase==='cache'&&p.segment===0),'Warm replay did not use approved memory cache');
+    const warmMs=replay.event.ms-replayAt;
+    assert.ok(warmMs<2000,'Warm cached playback exceeded 2 seconds: '+warmMs);
+    console.log('Kokoro warm cached playback '+Math.round(warmMs)+' ms');
     await click('सलाह बंद करें');await expectPage(quiet,'Kokoro stop failed');
     await click('सलाह सुनिए / फिर सुनिए');await goView('report');
     await expectPage(quiet,'Navigation failed to cancel synthesis/playback');

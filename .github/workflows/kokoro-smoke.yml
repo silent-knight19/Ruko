@@ -7,6 +7,12 @@ on:
       - 'src/audio/kokoro*'
       - 'src/content/audio.ts'
       - 'scripts/setup-kokoro.py'
+      - 'scripts/prepare-kokoro.mjs'
+      - 'scripts/browser-smoke.mjs'
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'nginx.conf'
       - '.github/workflows/kokoro-smoke.yml'
 permissions:
   contents: read
@@ -26,7 +32,7 @@ jobs:
           node-version: '24.22.1'
           package-manager-cache: false
       - run: npm ci
-      - run: python3.12 scripts/setup-kokoro.py
+      - run: test ! -e .env && test ! -e public/kokoro && test ! -e assets/kokoro-build.json
       - run: docker compose up --build -d
       - run: node scripts/smoke-http.mjs
       - run: npm run test:e2e

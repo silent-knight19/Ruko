@@ -2,5 +2,7 @@ services:
   ruko:
     build:
       context: .
+      args:
+        RUKO_WITH_KOKORO: "${RUKO_WITH_KOKORO:-1}"
     ports:
       - "3000:80"

@@ -8,7 +8,7 @@ Phase 3 candidate: Hindi typed descriptions, fictional examples and browser spee
 
 ## Evaluator startup
 
-Requires Docker with Compose v2 and network access for initial package/image downloads. No credentials or .env are required. Start with:
+Requires Docker with Compose v2 and network access for initial package/image/model downloads. No credentials, .env, local Python or manual model preparation are required. The default build prepares the pinned Hindi Kokoro model inside Docker. Start with:
 
 ```sh
 docker compose up --build
@@ -49,14 +49,14 @@ On the participant's computer with Chrome or another speech-capable browser, use
 
 No prerecorded MP3s are needed or served. All 15 reviewed Hindi messages remain in src/content/audio.ts; spoken variants preserve meaning and add natural punctuation, acronym pronunciation, and digit-by-digit 1930. The model synthesizes only those fixed safety texts, never a user's transcript or arbitrary AI output.
 
-One-time preparation on a connected Mac/Linux with Node 24 and Python 3.12:
+Default Compose prepares all voice assets automatically inside the image. An explicit model-free build for troubleshooting is `RUKO_WITH_KOKORO=0 docker compose up --build`. For Vite development only (without Docker), one-time preparation on a connected Mac/Linux with Node 24 and Python 3.12:
 
 ```sh
 python3.12 scripts/setup-kokoro.py
-docker compose up --build
+npm run dev
 ```
 
-Open http://localhost:3000/ (or your existing local port). The setup downloads and verifies the pinned model and voice, compiles Hindi phoneme tokens, and installs exact-version standalone ORT browser assets in ignored public/kokoro. No generated WAV/MP3 is saved. Assets are copied into the local app build; the browser fetches them from its own origin only when voice output is requested. Initial download is substantial (roughly 100+ MB); actual sizes are printed. The default model-free build works without audio. If setup fails, do not substitute unverified tokens or audio. Move an existing public/kokoro folder aside before preparing a fresh one.
+Open http://localhost:3000/ (or your existing local port). The setup downloads and verifies the pinned model and voice, compiles Hindi phoneme tokens, and installs exact-version standalone ORT browser assets in ignored public/kokoro. No generated WAV/MP3 is saved. Assets are copied into the local app build; the browser fetches them from its own origin only when voice output is requested. Initial download is substantial (roughly 100+ MB); actual sizes are printed. The explicit model-free build works without audio. Docker ignores host-generated assets so the default build cannot accidentally use a stale manifest. If setup fails, do not substitute unverified tokens or audio. Move an existing public/kokoro folder aside before preparing a fresh one.
 
 With the model-bearing build running, run `RUKO_ORIGIN=http://localhost:3000 RUKO_REQUIRE_KOKORO=1 npm run test:e2e`. Actual all-message listening, pronunciation, desktop/low-cost Android timing and native cancellation are release requirements. Default CI is a model-free test; it cannot establish voice quality. Do not publish third-party artifacts until notices and redistribution rights are checked.
 
@@ -76,7 +76,7 @@ Assessment evidence and the priority clarification lead the review view; ordinar
 
 ## Kokoro runtime architecture
 
-[EDR-TTS-02](docs/edr-tts-02.md) supersedes the conflicting fixed-recording provisions of [EDR-TTS-01](docs/edr-tts-01.md). A single browser worker loads the local q8 model and Hindi voice; it receives only approved clip IDs, their bounded sentence indexes and incident ownership tokens. A version-2 manifest preserves every sentence in order, with 1930 digits kept together. Each sentence has an eight-second synthesis deadline, and uses the same model session during a playback queue. A bounded generated WAV is played through the existing exclusive audio controller, then its object URL is revoked. Preparation must be rerun if an old version-1 manifest is present. Call-active, microphone use, reset, navigation, hidden page and emergency transitions cancel obsolete synthesis/playback. Written emergency guidance never waits. Browser ASR may still use its vendor network service.
+[EDR-TTS-02](docs/edr-tts-02.md) supersedes the conflicting fixed-recording provisions of [EDR-TTS-01](docs/edr-tts-01.md). A single browser worker loads the local q8 model and Hindi voice; it receives only approved clip IDs, their bounded sentence indexes and incident ownership tokens. A version-2 manifest preserves every sentence in order, with 1930 digits kept together. Each sentence has an eight-second synthesis deadline, and uses the same model session during a playback queue. A bounded generated WAV is played through the existing exclusive audio controller, then its object URL is revoked. One next sentence may synthesize while the current one plays. A normally completed worker retains its session and up to 16 reviewed sentence WAVs (8 MiB maximum) for 30 seconds in RAM only. Explicit stop, mic, navigation, reset, hidden page, error or invalidation destroys the worker and cache. A failed prefetched sentence cannot cut off an already audible safety sentence. Preparation must be rerun if an old version-1 manifest is present. Call-active, microphone use, reset, navigation, hidden page and emergency transitions cancel obsolete synthesis/playback. Written emergency guidance never waits. Browser ASR may still use its vendor network service.
 
 ## Optional private AI gateway (synthetic evaluation only)
 
