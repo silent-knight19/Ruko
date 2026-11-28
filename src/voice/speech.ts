@@ -17,7 +17,7 @@ export interface RecognitionLike {
   onresult: ((event: RecognitionEventLike) => void) | null;
   onerror: ((event: { readonly error: string }) => void) | null;
   onend: (() => void) | null;
-  start(): void;
+  start(audioTrack?: MediaStreamTrack): void;
   stop(): void;
   abort(): void;
 }
@@ -148,7 +148,7 @@ export class SpeechCapture {
     }, 1000);
   }
   /** continuation retains the 60-second cumulative time and prior final segments. */
-  start(continuation = false): SpeechFailure | null {
+  start(continuation = false, audioTrack?: MediaStreamTrack): SpeechFailure | null {
     if (this.active) return 'failed';
     if (!continuation) {
       this.committed = BLANK;
@@ -213,7 +213,7 @@ export class SpeechCapture {
       instance.onend = () => this.complete(epoch, true);
       this.current = instance;
       this.startedAt = this.scheduler.now();
-      instance.start();
+      if(audioTrack)instance.start(audioTrack);else instance.start();
       // A vendor may fire 'end' synchronously during start(). Do not arm
       // timers for an instance that has already settled.
       if (epoch !== this.generation || this.current !== instance) return null;

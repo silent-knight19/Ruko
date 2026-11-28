@@ -1,0 +1,19 @@
+import type { InvestigationReport } from './report';
+import type { Risk } from '../domain/types';
+import type { ActionId } from '../content/contracts';
+import { ACTION_COPY,DISCLAIMER,VERDICT } from '../content/hindi';
+import { historicalFacts,HISTORY_LIMIT } from './history';
+export function ReportView({report,risk,description,actions,mode}:{report:InvestigationReport|null;risk:Risk;description:string;actions:readonly ActionId[];mode:'ai'|'local'}){
+  const history=historicalFacts(report?.topic??'other');
+  return <article className="r-report" data-redesign-report>
+    <header><p className="r-eyebrow">आपकी विस्तृत जाँच रिपोर्ट</p><h2>{VERDICT[risk]}</h2><p>{mode==='ai'?'AI आकलन — स्वतंत्र पहचान सत्यापन नहीं':'सीमित स्थानीय जाँच — ऑनलाइन AI उपलब्ध नहीं'}</p></header>
+    <section><h3>क्या हुआ?</h3><p>{report?.summary??description}</p></section>
+    <section><h3>धोखे के संकेत और कारण</h3><p>{report?.explanation??'आपके बताए विवरण से पक्का निष्कर्ष नहीं निकाला जा सकता। नीचे सावधानी के कदम देखें और संबंधित संस्था से खुद जाँच करें।'}</p>
+      {report?.evidence.length?<ul>{report.evidence.map((e,i)=><li key={i}><blockquote>{e.quote}</blockquote><p>{e.meaning}</p></li>)}</ul>:null}</section>
+    <section><h3>दूसरी संभावित वजहें और अनिश्चितता</h3>{report?<><ul>{[...report.alternatives,...report.uncertainties].map((v,i)=><li key={i}>{v}</li>)}</ul>{!report.alternatives.length&&!report.uncertainties.length&&<p>कॉल करने वाले की पहचान की पुष्टि नहीं हुई।</p>}</>:<p>स्वतंत्र पुष्टि आवश्यक है।</p>}</section>
+    <section><h3>आगे क्या हो सकता है?</h3><p>{report?.forecast??'यदि संपर्क धोखाधड़ी का है, तो आगे भुगतान, गोपनीय जानकारी या फोन का नियंत्रण माँगा जा सकता है। यह भविष्यवाणी नहीं है।'}</p></section>
+    <section><h3>बचाव के लिए क्या करें?</h3><ol>{actions.filter(id=>id!=='family-share'&&id!=='report-script').map(id=><li key={id}>{ACTION_COPY[id]}</li>)}</ol></section>
+    <section><h3>ऐसी घटनाएँ पहले कितनी रिपोर्ट हुईं?</h3>{history.map(f=><div className="r-fact" key={f.label}><h4>{f.label}</h4><p>{f.detail}</p><a href={f.url} target="_blank" rel="noreferrer noopener">{f.source} — {f.published}</a></div>)}<p className="r-small">{HISTORY_LIMIT}</p></section>
+    <p className="r-small">{DISCLAIMER}</p>
+  </article>;
+}

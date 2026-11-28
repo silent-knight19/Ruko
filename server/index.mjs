@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { Buffer } from 'node:buffer';
 import { TextDecoder } from 'node:util';
 import fixture from '../tests/fixtures/context-eval-v1.json';
+import { createInvestigationService } from './investigation-service';
 import { createContextService } from './context-service';
 import { createTtsService } from './tts-service';
 import { createResearchService } from './research-service';
@@ -50,6 +51,7 @@ const url=new URL(origin);
 if(url.origin!==origin||url.protocol!=='http:'||!['localhost','127.0.0.1'].includes(url.hostname)||!url.port)throw Error('Invalid local origin');
 const key=name=>{const k=process.env[name]||'';return /^[!-~]{1,512}$/.test(k)?k:'';};
 const service=createContextService({enabled:process.env.RUKO_AI_ENABLE==='1',keys:{groq:key('GROQ_API_KEY'),gemini:key('GEMINI_API_KEY')},groqZdrConfirmed:process.env.RUKO_GROQ_ZDR_CONFIRMED==='1',syntheticFixtures:fixture.cases.map(c=>c.input)});
+const investigation=createInvestigationService({enabled:process.env.RUKO_AI_ENABLE==='1',key:key('GROQ_API_KEY'),real:process.env.RUKO_GROQ_ZDR_CONFIRMED==='1',fixtures:fixture.cases.map(c=>c.input)});
 const research=createResearchService({enabled:process.env.RUKO_WEB_RESEARCH_ENABLE==='1',key:process.env.RUKO_WEB_SEARCH_ENABLE==='1'?key('GROQ_API_KEY'):'',storage:researchStorage});
 const tts=createTtsService({enabled:process.env.RUKO_DEEPGRAM_TTS_ENABLE==='1',key:key('DEEPGRAM_API_KEY'),cache:speechCache});
 function respond(res,status,body){
@@ -118,6 +120,22 @@ const server=createServer({maxHeaderSize:8192,headersTimeout:5000,requestTimeout
       if(disconnected.signal.aborted)return;
       const result=await research.run(v.topic);
       if(!disconnected.signal.aborted){if(result)respond(res,200,result);else error(res,503,'unavailable');}
+      return;
+    }
+    if(req.url==='/api/investigation/capabilities'){
+      if(req.method!=='GET'){error(res,405,'invalid');return;}
+      respond(res,200,investigation.capabilities());return;
+    }
+    if(req.url==='/api/investigation/report'){
+      if(req.method!=='POST'){error(res,405,'invalid');return;}
+      if(headers.origin!==origin){error(res,403,'blocked');return;}
+      if(typeof headers['content-type']!=='string'||!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(headers['content-type'])||headers['content-encoding']!==undefined){error(res,415,'invalid');return;}
+      const length=headers['content-length'];
+      if(length!==undefined&&(!/^\d+$/.test(length)||Number(length)>MAX_BYTES)){error(res,413,'invalid');return;}
+      const parsed=await readBody(req);
+      if(parsed.status!==200){error(res,parsed.status,'invalid');return;}
+      const result=await investigation.run(parsed.value,disconnected.signal);
+      if(!disconnected.signal.aborted)respond(res,result.ok?200:result.error==='blocked'?403:result.error==='invalid'?400:result.error==='rate_limited'?429:503,result);
       return;
     }
     if(req.url==='/api/context/capabilities'){
