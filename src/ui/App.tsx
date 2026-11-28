@@ -110,6 +110,7 @@ export function App() {
     else if(state.sessionId>1)brandTitle.current?.focus();
   },[state.screen,state.sessionId,currentView]);
   useEffect(()=>{
+    const ownedContext=contextOwner.current;
     const media=new Audio();
     media.preload='none';
     audioRef.current=new AudioController(media,clipSource,setAudioStatus);
@@ -156,7 +157,7 @@ export function App() {
     window.addEventListener('pagehide',onPageHide);
     onVisibility();
     return ()=>{
-      contextOwner.current.invalidate();
+      ownedContext.invalidate();
       audioRef.current?.dispose();audioRef.current=null;
       document.removeEventListener('visibilitychange',onVisibility);
       window.removeEventListener('pagehide',onPageHide);
