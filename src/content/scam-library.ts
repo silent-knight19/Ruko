@@ -809,3 +809,13 @@ export function searchScamGuides(query:string):readonly ScamGuide[]{
     return {guide,score:keys.some(k=>k===normalized)?3:keys.some(k=>k.includes(tokens.join(' ')))?2:1};
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.guide);
 }
+
+// Incident discovery is conservative and entirely local. Unlike search, require
+// a complete distinctive alias in context; ambiguous matches must abstain.
+// The returned topic is education only, not a verdict or a confirmed fact.
+const distinctiveSingle=new Set(['kyc','केवाईसी','anydesk','teamviewer','deepfake','sextortion','simswap','फिशिंग','मैट्रिमोनी','फॉरवर्डिंग','पेंशन','echallan','olx']);
+export function matchScamGuide(description:string):ScamGuide|undefined{
+  const text=' '+normalize(description.slice(0,4000))+' ';
+  const hits=index.filter(({keys})=>keys.some(key=>key&&(key.includes(' ')||distinctiveSingle.has(key))&&text.includes(' '+key+' ')));
+  return hits.length===1?hits[0]!.guide:undefined;
+}

@@ -19,6 +19,8 @@ import { ContextAssist } from './ContextAssist';
 import { ContextOwnership } from '../ai/ownership';
 import { AgeStep,IssueStep,ScamGuideStep,ISSUE_PROMPT } from './Journey';
 import type { ScamGuide } from '../content/scam-library';
+import { matchScamGuide } from '../content/scam-library';
+import { FloatingMic,VoiceDialog } from './FloatingVoice';
 import type { Issue,JourneyStage } from './Journey';
 
 const URGENT_AUDIO_LABEL: Partial<Record<ClipId,string>>={
@@ -43,6 +45,9 @@ export function App() {
   const [stage,setStage]=useState<JourneyStage>('age');
   const [issue,setIssue]=useState<Issue>('call');
   const [selectedGuide,setSelectedGuide]=useState<ScamGuide|null>(null);
+  const [voiceDialog,setVoiceDialog]=useState(false);
+  const [floatingJourney,setFloatingJourney]=useState(false);
+  const dialogOrigin=useRef<{stage:JourneyStage;view:View;issue:Issue;guide:ScamGuide|null;screen:IncidentState['screen']}|null>(null);
   const [draft,setDraft]=useState(emptyDraft);
   const [notice,setNotice]=useState('');
   const [view,setView]=useState<View>('case');
@@ -95,6 +100,7 @@ export function App() {
   const guidance=incidentGuidance(state);
   const isResult=state.screen==='review-result'||state.screen==='action'||state.screen==='clarification';
   const isExample=state.description?.source==='scenario';
+  const matchedGuide=floatingJourney&&state.description&&!isExample&&!guidance.harm.modules.length&&!guidance.offerExposureQuestion?matchScamGuide(state.description.sanitized.text):undefined;
   const audioPreview=incidentAudioPlan({...state,callStatus:'inactive',visible:true,recognition:'idle',audioIntent:{kind:'playlist',origin:'explicit'}});
   const audioAllowed=kokoroAssetsReady&&state.callStatus==='inactive'&&state.visible&&state.recognition==='idle'&&audioPreview.length>0;
   const audioBusy=audioStatus==='loading'||audioStatus==='playing';
@@ -147,6 +153,7 @@ export function App() {
           const analysis=analyze(result.final);
           if(analysis){
             send({type:'recognition-ended',token,result:{sanitized:result.final,analysis},suppressAutoplay:!result.nativeEnded});
+            setVoiceDialog(false);dialogOrigin.current=null;
           }else send({type:'recognition-ended',token});
         }else{
           send({type:'recognition-ended',token});
@@ -177,21 +184,48 @@ export function App() {
   function changeView(next:View){
     if(next===currentView)return;
     // View changes cancel media synchronously without discarding incident facts or draft.
-    send({type:'external-handoff'});
+    send({type:'external-handoff'});setVoiceDialog(false);dialogOrigin.current=null;
     if(moreMenu.current)moreMenu.current.open=false;
     focusView.current=true;setView(next);
   }
   function reset(toIssue=true){
+    setVoiceDialog(false);setFloatingJourney(false);dialogOrigin.current=null;
     if(moreMenu.current)moreMenu.current.open=false;
     setSelectedGuide(null);setStage(toIssue?'issue':'flow');setIssue('call');setView('case');send({type:'reset'});setDraft(emptyDraft());setNotice('');setShowFallback(false);setEditingExample(false);
     if(!toIssue)send({type:'enter-post-call'});
   }
   function chooseIssue(value:Issue){
-    setSelectedGuide(null);setIssue(value);setStage('flow');setView('case');setNotice('');
+    setFloatingJourney(false);setSelectedGuide(null);setIssue(value);setStage('flow');setView('case');setNotice('');
     send({type:'enter-post-call'});
     // Only the explicit actual-loss choice is a factual harm answer. All other
     // choices personalize the prompt, not the detector or risk classification.
     if(value==='loss')send({type:'answer-harm',kind:'loss',answer:'yes'});
+  }
+  function openFloating(){
+    if(voiceDialog||!stateRef.current.visible)return;
+    const now=stateRef.current;
+    if(now.description?.source==='scenario'){reset(false);setIssue('other');}
+    else {
+      dialogOrigin.current={stage,view:currentView,issue,guide:selectedGuide,screen:now.screen};
+      if(stage!=='flow'){setIssue('other');setSelectedGuide(null);setStage('flow');send({type:'enter-post-call'});}
+      setView('case');
+      if(now.screen==='review-result'||now.screen==='action'||now.screen==='clarification')send({type:'navigate',screen:'home'});
+      else if(now.recognition==='idle'&&stage==='flow')send({type:'external-handoff'});
+    }
+    setNotice('');setFloatingJourney(true);setVoiceDialog(true);
+  }
+  function closeFloating(){
+    send({type:'external-handoff'});setVoiceDialog(false);setNotice('');
+    const origin=dialogOrigin.current;dialogOrigin.current=null;
+    if(!origin)return;
+    setStage(origin.stage);setView(origin.view);setIssue(origin.issue);setSelectedGuide(origin.guide);
+    if(origin.screen!=='listening')send({type:'navigate',screen:origin.screen});
+    if(origin.stage!=='flow'){setFloatingJourney(false);setDraft(emptyDraft());setShowFallback(false);}
+  }
+  function emergencyHelp(){
+    if(stateRef.current.description?.source==='scenario')reset(false);
+    setVoiceDialog(false);setFloatingJourney(false);dialogOrigin.current=null;
+    setSelectedGuide(null);setStage('flow');setIssue('loss');setView('case');send({type:'enter-post-call'});send({type:'emergency'});setNotice('');setDraft(emptyDraft());setShowFallback(false);setEditingExample(false);
   }
   function mic(continuation=false){
     const current=stateRef.current;
@@ -256,11 +290,11 @@ export function App() {
     event.preventDefault();
     const next=descriptionEvent(state,draft,editingExample?'scenario':'typed');
     if(!next){setNotice('कुछ लिखिए या उदाहरण चुनें। खाली विवरण का आकलन नहीं किया गया।');return;}
-    setView('case');send(next);if(editingExample)send({type:'enter-post-call'});setDraft(emptyDraft());setNotice('');setEditingExample(false);
+    setView('case');send(next);setVoiceDialog(false);dialogOrigin.current=null;if(editingExample)send({type:'enter-post-call'});setDraft(emptyDraft());setNotice('');setEditingExample(false);
   }
   function chooseExample(text:string){
     const next=descriptionEvent(state,editDraft(text,emptyDraft()),'scenario');
-    if(next){setView('case');send(next);send({type:'enter-post-call'});setDraft(emptyDraft());setShowFallback(false);setNotice('');setEditingExample(false);}
+    if(next){setFloatingJourney(false);setVoiceDialog(false);dialogOrigin.current=null;setView('case');send(next);send({type:'enter-post-call'});setDraft(emptyDraft());setShowFallback(false);setNotice('');setEditingExample(false);}
   }
   const reviewControls=state.description?(<details key={state.sessionId+':'+state.revision} className="panel review-panel" open={!state.description.confirmed}><summary id="review-title">{state.description.confirmed?'अपना विवरण देखें या सुधारें':'क्या मैंने सही समझा?'}</summary>
         <p className="transcript" data-transcript>{state.description.sanitized.text}</p>
@@ -292,45 +326,7 @@ export function App() {
           disabled={!audioAllowed} onClick={()=>send({type:'replay',clip})}>सुनिए: {URGENT_AUDIO_LABEL[clip]??AUDIO_COPY[clip]}</button>)}
       </details>}
     </section>):null;
-  return <main className="shell" aria-labelledby="ruko-title" data-app="ruko" data-screen={state.screen} data-view={currentView} data-stage={stage}
-    onClickCapture={event=>{
-      // Existing official links remain user-initiated. Before an external
-      // handoff, abort recognition and invalidate any future audio queue.
-      if(event.target instanceof Element && event.target.closest('a[data-handoff],button[data-handoff-copy]'))
-        send({type:'external-handoff'});
-    }} onAuxClickCapture={event=>{
-      if(event.button===1&&event.target instanceof Element&&event.target.closest('a[data-handoff]'))send({type:'external-handoff'});
-    }} onContextMenuCapture={event=>{
-      if(event.target instanceof Element&&event.target.closest('a[data-handoff]'))send({type:'external-handoff'});
-    }}>
-    <div className="topbar"><header className="brand">
-      <div className="brand-identity"><span className="brand-mark"><Icon name="shield"/></span>
-        <div><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">Ruko</span></h1><p className="brand-subtitle">सावधानी पहले</p></div>
-      </div>
-
-    </header>
-    <button type="button" className="emergency primary" onClick={()=>{
-      if(isExample)reset(false);
-      setSelectedGuide(null);setStage('flow');setIssue('loss');setView('case');send({type:'enter-post-call'});send({type:'emergency'});setNotice('');setDraft(emptyDraft());setShowFallback(false);setEditingExample(false);
-    }}>
-      <Icon name="alert"/>पैसे भेज दिए या खाते से कटे?<Icon name="arrow"/>
-    </button></div>
-
-    <p role="status" className="status" aria-live="polite">{notice}</p>
-    {stage==='age'?<AgeStep advance={()=>setStage('issue')}/>:stage==='issue'?<IssueStep choose={chooseIssue} openGuide={guide=>{setSelectedGuide(guide);setStage('guide');}} practice={()=>{setStage('flow');send({type:'enter-post-call'});changeView('examples');}}/>:stage==='guide'&&selectedGuide?<ScamGuideStep guide={selectedGuide} back={()=>{setSelectedGuide(null);setStage('issue');}} describe={chooseIssue} urgent={()=>chooseIssue('loss')}/>:<>
-    <div className="view-heading"><h2 ref={viewTitle} tabIndex={-1}>{currentView==='examples'?'काल्पनिक उदाहरण':currentView==='report'?'रिपोर्ट और सहायता':currentView==='family'?'परिवार से मदद':currentView==='privacy'?'आपकी गोपनीयता':onQuestions?'कुछ जरूरी बातें':state.screen==='listening'?'आप बोल रहे हैं':isResult?'आपका आकलन':ISSUE_PROMPT[issue]}</h2>
-      {currentView!=='case'&&<button type="button" className="quiet back-link" onClick={()=>changeView('case')}>जाँच पर वापस</button>}
-    </div>
-
-    <Urgent guidance={guidance} example={isExample}/>
-    {guidance.harm.modules.length>0&&audioControls}
-    {isExample&&<p className="panel example-banner" data-example>यह एक काल्पनिक उदाहरण है, आपका असली मामला नहीं।</p>}
-    {onCase&&!isResult?<div className={'workspace'+(!guidance.harm.modules.length&&state.screen==='home'?' workspace-split':'')}>
-      {state.screen==='home'&&!guidance.harm.modules.length&&<section className="panel home-safety">
-        <h2>पहले रुकिए।</h2><Baseline/>
-      </section>}
-      <div className="interaction">
-    {!isResult&&<section className="panel voice-panel" aria-label="विवरण देने के तरीके">
+  const voicePanel=(<section className="panel voice-panel" aria-label="विवरण देने के तरीके">
       {state.screen==='input'&&<h2>आपका विवरण</h2>}
       <p id="voice-status" className="voice-status">{state.screen==='listening'?'सुन रहे हैं।': 'कॉल चालू हो तो पहले काटें। आवाज़ पहचान के लिए ब्राउज़र ऑनलाइन सेवा इस्तेमाल कर सकता है।'}</p>
       <p className="privacy-callout" id="privacy"><Icon name="lock"/>OTP, PIN, कार्ड या आधार नंबर न बताएं।{state.screen==='listening'&&' ब्राउज़र आवाज़ ऑनलाइन भेज सकता है।'}</p>
@@ -359,7 +355,43 @@ export function App() {
         <button type="submit" className="primary">आकलन देखिए</button>
       </form>}
       {showFallback&&state.screen==='input'&&<button type="button" className="secondary" onClick={()=>changeView('examples')}>उदाहरण / स्थिति चुनें</button>}
-    </section>}
+    </section>);
+  return <main className="shell" aria-labelledby="ruko-title" data-app="ruko" data-screen={state.screen} data-view={currentView} data-stage={stage}
+    onClickCapture={event=>{
+      // Existing official links remain user-initiated. Before an external
+      // handoff, abort recognition and invalidate any future audio queue.
+      if(event.target instanceof Element && event.target.closest('a[data-handoff],button[data-handoff-copy]'))
+        send({type:'external-handoff'});
+    }} onAuxClickCapture={event=>{
+      if(event.button===1&&event.target instanceof Element&&event.target.closest('a[data-handoff]'))send({type:'external-handoff'});
+    }} onContextMenuCapture={event=>{
+      if(event.target instanceof Element&&event.target.closest('a[data-handoff]'))send({type:'external-handoff'});
+    }}>
+    <div className="topbar"><header className="brand">
+      <div className="brand-identity"><span className="brand-mark"><Icon name="shield"/></span>
+        <div><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">Ruko</span></h1><p className="brand-subtitle">सावधानी पहले</p></div>
+      </div>
+
+    </header>
+    <button type="button" className="emergency primary" onClick={emergencyHelp}>
+      <Icon name="alert"/>पैसे भेज दिए या खाते से कटे?<Icon name="arrow"/>
+    </button></div>
+
+    <p role="status" className="status" aria-live="polite">{notice}</p>
+    {stage==='age'?<AgeStep advance={()=>setStage('issue')}/>:stage==='issue'?<IssueStep choose={chooseIssue} openGuide={guide=>{setSelectedGuide(guide);setStage('guide');}} practice={()=>{setStage('flow');send({type:'enter-post-call'});changeView('examples');}}/>:stage==='guide'&&selectedGuide?<ScamGuideStep guide={selectedGuide} back={()=>{setSelectedGuide(null);setStage('issue');}} describe={chooseIssue} urgent={()=>chooseIssue('loss')}/>:<>
+    <div className="view-heading"><h2 ref={viewTitle} tabIndex={-1}>{currentView==='examples'?'काल्पनिक उदाहरण':currentView==='report'?'रिपोर्ट और सहायता':currentView==='family'?'परिवार से मदद':currentView==='privacy'?'आपकी गोपनीयता':onQuestions?'कुछ जरूरी बातें':state.screen==='listening'?'आप बोल रहे हैं':isResult?'आपका आकलन':ISSUE_PROMPT[issue]}</h2>
+      {currentView!=='case'&&<button type="button" className="quiet back-link" onClick={()=>changeView('case')}>जाँच पर वापस</button>}
+    </div>
+
+    <Urgent guidance={guidance} example={isExample}/>
+    {guidance.harm.modules.length>0&&audioControls}
+    {isExample&&<p className="panel example-banner" data-example>यह एक काल्पनिक उदाहरण है, आपका असली मामला नहीं।</p>}
+    {onCase&&!isResult?<div className={'workspace'+(!guidance.harm.modules.length&&state.screen==='home'?' workspace-split':'')}>
+      {state.screen==='home'&&!guidance.harm.modules.length&&<section className="panel home-safety">
+        <h2>पहले रुकिए।</h2><Baseline/>
+      </section>}
+      <div className="interaction">
+    {!voiceDialog&&!isResult&&voicePanel}
 
       </div>
     </div>:null}
@@ -367,12 +399,14 @@ export function App() {
     {isResult&&(onQuestions||onCase&&priorityQuestions)&&<div id="incident-questions">
       <Questions key={state.sessionId+':'+state.revision+':'+(onQuestions?'all':'priority')} state={state} guidance={guidance} dispatch={send} priorityOnly={!onQuestions}/>
     </div>}
+    {onCase&&isResult&&matchedGuide&&<section className="panel cached-answer" data-matched-guide={matchedGuide.id} aria-labelledby="cached-title"><p className="section-kicker"><Icon name="check"/>आपके शब्दों से जुड़ा विषय</p><h2 id="cached-title">{matchedGuide.title}</h2><p>यह सामान्य जानकारी है, आपके मामले का अलग से आकलन ऊपर है।</p><p>{matchedGuide.explanation}</p><ol className="guide-steps">{matchedGuide.steps.map(step=><li key={step}>{step}</li>)}</ol></section>}
     {onCase&&isResult&&state.description&&<div className="assessment-grid">
       {!guidance.harm.modules.length&&<><Prevention guidance={guidance}/>{audioControls}</>}
       {!state.description.confirmed&&reviewControls}
     </div>}
     {!guidance.harm.modules.length&&!(onCase&&isResult&&state.description)&&!entryView&&audioControls}
     {onCase&&isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
+    {floatingJourney&&onCase&&isResult&&!matchedGuide&&canUseContext(state)&&<ContextAssist liveOnly key={'live:'+state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
     {onCase&&isResult&&<div className="next-steps">
       <button type="button" data-result-view="questions" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>
       {guidance.harm.modules.length===0&&state.description?.analysis.risk!=='UNCLEAR'&&<button type="button" className="secondary" onClick={()=>changeView('report')}>रिपोर्ट करने के विकल्प<Icon name="arrow"/></button>}
@@ -400,7 +434,7 @@ export function App() {
       <details ref={moreMenu} className="more-menu" onToggle={event=>{if(!event.currentTarget.open){const ai=event.currentTarget.querySelector<HTMLDetailsElement>('.experimental-ai');if(ai)ai.open=false;}}}><summary>और मदद व विकल्प</summary>
         {entryView&&!guidance.harm.modules.length&&audioControls}
         {onCase&&isResult&&state.description?.confirmed&&reviewControls}
-        {onCase&&isResult&&canUseContext(state)&&<details key={state.sessionId+':'+state.revision} className="panel experimental-ai" onToggle={event=>{if(!event.currentTarget.open){contextOwner.current.invalidate();setAiPanelEpoch(v=>v+1);}}}><summary>अतिरिक्त AI परीक्षण (काल्पनिक)</summary><ContextAssist key={state.sessionId+':'+state.revision+':'+aiPanelEpoch} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/></details>}
+        {!floatingJourney&&onCase&&isResult&&canUseContext(state)&&<details key={state.sessionId+':'+state.revision} className="panel experimental-ai" onToggle={event=>{if(!event.currentTarget.open){contextOwner.current.invalidate();setAiPanelEpoch(v=>v+1);}}}><summary>अतिरिक्त AI परीक्षण (काल्पनिक)</summary><ContextAssist key={state.sessionId+':'+state.revision+':'+aiPanelEpoch} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/></details>}
         {!isResult&&<button type="button" className="quiet reset-button" onClick={()=>reset()}><Icon name="reset"/>नया मामला / सब साफ़ करें</button>}
         <nav className="main-nav" aria-label="अन्य मदद">{NAV.map(item=><button type="button" key={item.view} data-nav={item.view}
           aria-current={(currentView==='questions'?'case':currentView)===item.view?'page':undefined}
@@ -409,6 +443,8 @@ export function App() {
       </details>
     </div>
     </>}
+    {voiceDialog&&<VoiceDialog close={closeFloating} emergency={emergencyHelp}>{notice&&<p className="status" role="status">{notice}</p>}{voicePanel}</VoiceDialog>}
+    {stage!=='age'&&<FloatingMic open={openFloating}/>}
     <footer className="app-footer"><p>यह सावधानी की सलाह है, पक्का फैसला नहीं। आर्थिक धोखाधड़ी की मदद: 1930।</p></footer>
   </main>;
 }

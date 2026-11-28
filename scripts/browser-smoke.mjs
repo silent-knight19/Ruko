@@ -664,7 +664,7 @@ try{
   await reset();
   await evaluate(`(()=>{const native=window.fetch.bind(window);window.__aiRequests=[];window.__aiMode='normal';window.__aiAborts=0;
     window.fetch=(path,init={})=>{
-      if(path==='/api/context/capabilities')return Promise.resolve(new Response(JSON.stringify({version:'1',enabled:true,mode:'synthetic-only',providers:['groq','gemini']}),{headers:{'content-type':'application/json'}}));
+      if(path==='/api/context/capabilities')return Promise.resolve(new Response(JSON.stringify({version:'1',enabled:true,mode:window.__aiOptIn?'opt-in':'synthetic-only',providers:window.__aiOptIn?['groq']:['groq','gemini']}),{headers:{'content-type':'application/json'}}));
       if(path!=='/api/context/extract')return native(path,init);
       const req=JSON.parse(init.body);window.__aiRequests.push(req);
       const respond=()=>new Response(JSON.stringify({ok:true,requestId:req.requestId,provider:req.providerOrder.at(-1),extraction:{version:'1',candidates:[{clauseId:'c1',quote:'sent a link',behavior:'SUSPICIOUS_LINK_REQUEST',actor:'CALLER',assertion:'AFFIRMED_REQUEST'}]}}),{headers:{'content-type':'application/json'}});
@@ -701,6 +701,54 @@ try{
   await expectPage('window.__aiAborts>'+beforeAbort+'&&document.querySelector("main").dataset.screen==="home"&&!document.querySelector("[data-context-confirmed],[data-ai-phase]")','Reset failed to invalidate pending AI');
   await describe('Caller asked for my bank OTP');
   assert.equal(await evaluate('Boolean(document.querySelector("[data-ai-open]"))'),false,'VLS offered optional AI');
+  await reset();
+  // Floating voice uses native dialog and the same owned speech adapter.
+  await resetToIssues();
+  await assertLayout(320);
+  const rect=await evaluate('(()=>{const r=document.querySelector("[data-floating-mic]").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()');
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',buttons:1,clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:80,y:150,button:'left',buttons:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:80,y:150,button:'left',buttons:0,clickCount:1});
+  await expectPage('(()=>{const r=document.querySelector("[data-floating-mic]").getBoundingClientRect();return r.left<100&&r.top<180&&!document.querySelector("[data-voice-dialog]");})()','Drag failed or activated microphone');
+  await clickSelector('[data-floating-mic]');
+  await expectPage('document.querySelector("[data-voice-dialog]")?.open===true','Floating tap did not open native modal');
+  const beforeFloating=await evaluate('window.__rukoSpeechStarts||0');
+  await assertLayout(320);
+  await clickSelector('[data-voice-close]');
+  await expectPage('document.querySelector("main").dataset.stage==="issue"&&!document.querySelector("[data-voice-dialog]")','Dialog close failed to restore selector');
+  assert.equal(await evaluate('window.__rukoSpeechStarts||0'),beforeFloating,'Opening dialog activated capture without a deliberate recording tap');
+  // Move to a predictable edge for the remaining pointer tests.
+  await evaluate('document.querySelector("[data-floating-mic]").focus()');
+  for(let k=0;k<30;k++){await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});}
+  await clickSelector('[data-floating-mic]');
+  await clickSelector('[data-voice-dialog] button.mic');
+  await expectPage('document.querySelector("main").dataset.screen==="listening"&&document.querySelector("[data-voice-dialog] [data-voice-interim]")','Floating mic did not listen');
+  const abortFloating=await evaluate('window.__rukoSpeechAborts');
+  await clickSelector('[data-voice-close]');
+  await expectPage('window.__rukoSpeechAborts>'+abortFloating+'&&!document.querySelector("[data-voice-dialog]")&&document.querySelector("main").dataset.stage==="issue"','Closing a listening dialog did not abort native capture');
+  const oldRequests=await evaluate('window.__aiRequests.length');
+  await clickSelector('[data-floating-mic]');
+  await clickSelector('[data-voice-dialog] button.mic');
+  await evaluate('window.__rukoEmit("CBI बोलकर वीडियो कॉल पर रहने और दूसरे खाते में पैसे भेजने को कहा। डिजिटल गिरफ्तारी",true)');
+  await expectPage('Boolean(document.querySelector("[data-verdict]"))&&Boolean(document.querySelector("[data-matched-guide=digital-arrest]"))&&!document.querySelector("[data-voice-dialog]")','Known voice topic did not show local cached guidance');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-ai-open]"))'),false,'Known topic offered unnecessary LLM');
+  assert.equal(await evaluate('window.__aiRequests.length'),oldRequests,'Cache hit invoked LLM');
+  await resetToIssues();
+  await clickSelector('[data-floating-mic]');
+  await clickSelector('[data-voice-dialog] button.mic');
+  await evaluate('window.__rukoEmit("Someone sent a link",true)');
+  await expectPage('document.querySelector("[data-verdict]")?.dataset.verdict==="UNCLEAR"&&!document.querySelector("[data-matched-guide]")&&Boolean(document.querySelector("[data-ai-open]"))','Unknown narrative did not offer bounded AI fallback');
+  assert.equal(await evaluate('window.__aiRequests.length'),oldRequests,'Unknown narrative was sent automatically');
+  await evaluate('window.__aiOptIn=true;window.__aiMode="normal";true');
+  await clickSelector('[data-ai-open]');
+  await expectPage('document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="preview"','Opt-in Groq preview unavailable');
+  assert.equal(await evaluate('window.__aiRequests.length'),oldRequests,'Preview sent narrative without approval');
+  await clickSelector('[data-ai-send]');
+  await expectPage('window.__aiRequests.length==='+String(oldRequests+1)+'&&document.querySelector("[data-ai-phase]")?.dataset.aiPhase==="proposal"','Approved Groq fallback did not return grounded question');
+  assert.deepEqual(await evaluate('window.__aiRequests.at(-1).providerOrder'),['groq']);
+  await clickSelector('[data-ai-answer=yes]');
+  await expectPage('Boolean(document.querySelector("[data-context-confirmed]"))','Confirmed AI fact was not merged');
+  console.log('Floating mic drag, modal cancellation, local topic cache and consented Groq mock fallback passed.');
   await reset();
   // Runtime TTS: no MP3 is served. This standard CI run has no model
   // and must keep the written path usable. Model-bearing acceptance is opt-in.

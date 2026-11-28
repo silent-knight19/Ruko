@@ -91,7 +91,7 @@ describe('AI ownership and exact same-origin client',()=>{
   });
   it('treats missing/invalid capabilities as disabled and never performs provider calls',async()=>{
     const signal=new AbortController().signal;
-    for(const res of [new Response('',{status:404}),response({version:'1',enabled:true,mode:'opt-in',providers:['groq']}),response({version:'1',enabled:true,mode:'synthetic-only',providers:['groq','groq']})]){
+    for(const res of [new Response('',{status:404}),response({version:'1',enabled:true,mode:'opt-in',providers:['gemini']}),response({version:'1',enabled:true,mode:'synthetic-only',providers:['groq','groq']})]){
       const transport=vi.fn<typeof fetch>().mockResolvedValue(res);expect((await getCapabilities(signal,transport)).enabled).toBe(false);
       expect(transport.mock.calls[0]?.[0]).toBe('/api/context/capabilities');
     }

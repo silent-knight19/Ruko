@@ -8,7 +8,7 @@ const origin=process.env.RUKO_AI_ORIGIN||'http://localhost:3001';
 const url=new URL(origin);
 if(url.origin!==origin||url.protocol!=='http:'||!['localhost','127.0.0.1'].includes(url.hostname)||!url.port)throw Error('Invalid local origin');
 const key=name=>{const k=process.env[name]||'';return /^[!-~]{1,512}$/.test(k)?k:'';};
-const service=createContextService({enabled:process.env.RUKO_AI_ENABLE==='1',keys:{groq:key('GROQ_API_KEY'),gemini:key('GEMINI_API_KEY')},syntheticFixtures:fixture.cases.map(c=>c.input)});
+const service=createContextService({enabled:process.env.RUKO_AI_ENABLE==='1',keys:{groq:key('GROQ_API_KEY'),gemini:key('GEMINI_API_KEY')},groqZdrConfirmed:process.env.RUKO_GROQ_ZDR_CONFIRMED==='1',syntheticFixtures:fixture.cases.map(c=>c.input)});
 function respond(res,status,body){
   if(res.destroyed||res.writableEnded)return;
   const payload=JSON.stringify(body);

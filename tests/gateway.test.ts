@@ -153,3 +153,19 @@ describe('private gateway service',()=>{
     expect((await svc.run(req,signal())).ok).toBe(true);
   });
 });
+
+describe('operator-attested local Groq narrative mode',()=>{
+  const real={...req,clauses:[{id:'c1',text:fixture+' today'}],providerOrder:['groq']};
+  it('requires independent ZDR configuration and explicit consent; never sends real text to Gemini',async()=>{
+    const transport=vi.fn<Transport>().mockResolvedValue(groq());
+    expect(await createContextService(config,transport).run(real,signal())).toEqual({ok:false,error:'blocked'});
+    const svc=createContextService({...config,groqZdrConfirmed:true},transport);
+    expect(svc.capabilities()).toEqual({version:'1',enabled:true,mode:'opt-in',providers:['groq']});
+    expect(await svc.run({...real,consent:false},signal())).toEqual({ok:false,error:'invalid'});
+    for(const order of [['gemini'],['groq','gemini']])expect(await svc.run({...real,providerOrder:order},signal())).toEqual({ok:false,error:'blocked'});
+    expect(await svc.run({...real,clauses:[{id:'c1',text:'My account number is 123456789'}]},signal())).toEqual({ok:false,error:'invalid'});
+    expect(transport).not.toHaveBeenCalled();
+    expect(await svc.run(real,signal())).toEqual({ok:true,requestId:req.requestId,provider:'groq',extraction});
+    expect(transport.mock.calls.map(c=>c[0])).toEqual([ENDPOINTS.groq]);
+  });
+});
