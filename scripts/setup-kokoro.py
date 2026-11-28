@@ -13,7 +13,7 @@ import urllib.request
 
 ROOT=Path(__file__).resolve().parents[1]
 REVISION='468588286ebb2dd77c25b9771e5d165896538cce'
-VOCAB_URL='https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/'+REVISION+'/tokenizer.json'
+VOCAB_URL='https://huggingface.co/hexgrad/Kokoro-82M/resolve/4a34baf21f785e7cd08e41a290dffeb1fd0b66b7/config.json'
 ORT_VERSION='1.24.1'
 PINS=['misaki==0.9.4','phonemizer-fork==3.3.2','espeakng-loader==0.2.4']
 FILES=['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']
@@ -44,20 +44,11 @@ def compile_assets():
             raise RuntimeError('Invalid vocabulary URL')
         config=response.read(65537)
     if len(config)>65536: raise RuntimeError('Vocabulary too large')
-    vocab=json.loads(config)['model']['vocab']
-    if any(vocab.get(k)!=v for k,v in {chr(36):0,',':3,'.':4,' ':16,'ʈ':132,'ɖ':80}.items()):raise RuntimeError('Unexpected Kokoro vocabulary')
-    # Kokoro-82M's original config vocabulary assigns combining tilde to 17.
-    # Preserve Hindi nasalization even if the ONNX export tokenizer omitted
-    # this symbol. Never overwrite a conflicting token assignment.
-    nasal=chr(0x303)
-    escaped=chr(92)+'u0303'
-    if nasal not in vocab:
-        if vocab.get(escaped)==17:
-            del vocab[escaped]
-        elif 17 in vocab.values():
-            raise RuntimeError('Conflicting nasalization token')
-        vocab[nasal]=17
-    if vocab[nasal]!=17:raise RuntimeError('Invalid nasalization token')
+    # The model's documented direct ONNX inference uses the original
+    # Kokoro-82M config vocabulary, not a potentially differing export tokenizer.
+    vocab=json.loads(config)['vocab']
+    if any(vocab.get(k)!=v for k,v in {',':3,'.':4,' ':16,chr(0x303):17,'ʈ':132,'ɖ':80}.items()):
+        raise RuntimeError('Unexpected original Kokoro vocabulary')
     g2p=EspeakG2P(language='hi')
     clips={}
     for clip,text in source.items():
