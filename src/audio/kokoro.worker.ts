@@ -50,7 +50,18 @@ async function init(progress:(phase:string)=>void){
   return {ort,session,manifest,voice};
 }
 scope.onmessage=async event=>{
-  const request=parseKokoroRequest(event.data);
+  const raw=event.data;
+  // Silent, fixed command: only prepare local assets/session, never synthesize
+  // user text or emit audio. No recording/permission or provider access.
+  if(raw&&typeof raw==='object'&&Object.keys(raw).length===1&&('kind' in raw)&&raw.kind==='warmup'){
+    if(busy){scope.postMessage({warmup:'failed'});return;}
+    busy=true;
+    try{await(initialized??=init(()=>{}));scope.postMessage({warmup:'ready'});}
+    catch{scope.postMessage({warmup:'failed'});}
+    finally{busy=false;}
+    return;
+  }
+  const request=parseKokoroRequest(raw);
   if(!request||busy){scope.postMessage({ok:false});return;}
   busy=true;
   const progress=(phase:string)=>{stage=phase;scope.postMessage({progress:phase,request});};

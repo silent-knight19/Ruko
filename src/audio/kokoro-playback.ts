@@ -10,8 +10,9 @@ type UrlPort={createObjectURL:(blob:Blob)=>string;revokeObjectURL:(url:string)=>
 type Part={clip:ClipId;segment:number};
 const DEADLINE=8000;
 const IDLE_TTL=30000;
+const WARMUP_DEADLINE=30000;
 /** One active inference, one prefetched sentence, one media element. Hard stop
- * always destroys worker/session/cache. Only normal completion may keep it warm. */
+ * always destroys worker/session/cache. A silent startup session or normal completion may stay warm. */
 export class KokoroPlayback{
   private generation=0;
   private worker:WorkerPort|null=null;
@@ -21,6 +22,9 @@ export class KokoroPlayback{
   private queue:Part[]=[];
   private ready:{part:Part;wav:ArrayBuffer}|null=null;
   private pending=false;
+  private warming=false;
+  private prewarmed=false;
+  private firstDeadline=0;
   private playing=false;
   private active:()=>boolean=()=>false;
   private token:OperationToken|null=null;
@@ -37,9 +41,37 @@ export class KokoroPlayback{
   private clearTimer(){if(this.timer!==null){clearTimeout(this.timer);this.timer=null;}}
   private clearIdle(){if(this.idleTimer!==null){clearTimeout(this.idleTimer);this.idleTimer=null;}}
   stop(notify=true){
-    this.generation++;this.active=()=>false;this.queue=[];this.token=null;this.ready=null;this.pending=false;this.playing=false;this.clearTimer();this.clearIdle();
+    this.generation++;this.active=()=>false;this.queue=[];this.token=null;this.ready=null;this.pending=false;this.playing=false;this.warming=false;this.prewarmed=false;this.firstDeadline=0;this.clearTimer();this.clearIdle();
     this.worker?.terminate();this.worker=null;this.media.stop(false);this.release();
     if(notify)this.status('idle');
+  }
+  /** May run before call confirmation: no media, no user data, no synthesis. */
+  warmup(){
+    if(this.worker)return;
+    try{
+      const worker=this.createWorker();this.worker=worker;this.warming=true;
+      const fail=()=>{if(this.worker!==worker||!this.warming)return;if(this.token)this.fail();else this.stop(false);};
+      worker.onmessage=event=>{
+        if(this.worker!==worker||!this.warming)return;
+        const raw=event.data as {warmup?:unknown}|null;
+        if(!raw||Object.keys(raw).join(',')!=='warmup'||raw.warmup!=='ready'){fail();return;}
+        this.warming=false;this.clearTimer();
+        if(this.token){this.pump();return;}
+        this.prewarmed=true;
+        worker.onerror=()=>{if(this.worker===worker)this.stop(false);};
+        worker.onmessageerror=()=>{if(this.worker===worker)this.stop(false);};
+        this.idleTimer=setTimeout(()=>{if(this.worker===worker)this.stop(false);},IDLE_TTL);
+      };
+      worker.onerror=fail;worker.onmessageerror=fail;
+      this.timer=setTimeout(fail,WARMUP_DEADLINE);
+      worker.postMessage({kind:'warmup'});
+    }catch{this.stop(false);}
+  }
+  /** Routine entry/capture can keep a silent, never-played startup session.
+   * Any real playback or hard invalidation still uses stop(). */
+  pauseForInput(){
+    if(!this.token&&(this.warming||this.prewarmed))return;
+    this.stop();
   }
   dispose(){this.stop(false);}
   private fail(){this.stop(false);this.status('failed');}
@@ -50,7 +82,7 @@ export class KokoroPlayback{
     this.worker?.terminate();this.worker=null;
   }
   private finish(){
-    this.generation++;this.active=()=>false;this.token=null;this.clearTimer();this.clearIdle();
+    this.generation++;this.active=()=>false;this.token=null;this.prewarmed=false;this.firstDeadline=0;this.clearTimer();this.clearIdle();
     const worker=this.worker;
     if(worker){
       worker.onmessage=null;worker.onerror=()=>{if(this.worker===worker)this.stop(false);};worker.onmessageerror=()=>{if(this.worker===worker)this.stop(false);};
@@ -59,11 +91,17 @@ export class KokoroPlayback{
     this.status('idle');
   }
   start(plan:readonly ClipId[],permitted:()=>boolean,token:OperationToken){
-    // Reuse only a normally completed, idle worker, never an interrupted one.
-    if(this.idleTimer!==null){this.clearIdle();this.generation++;}else this.stop(false);
+    // Reuse a silent startup session (including a pending initialization) or
+    // normally completed idle worker, never interrupted speech.
+    const waiting=this.warming&&!this.token;
+    if(waiting){this.clearTimer();this.generation++;}
+    else if(this.idleTimer!==null){this.clearIdle();this.generation++;}
+    else this.stop(false);
+    this.prewarmed=false;
     const generation=this.generation;
     this.active=()=>generation===this.generation&&permitted();this.token=token;this.queue=[...new Set(plan)].flatMap(clip=>SPOKEN_SEGMENTS[clip].map((_,segment)=>({clip,segment})));
     if(!this.active()||!this.queue.length){this.stop();return;}
+    if(waiting){this.firstDeadline=Date.now()+DEADLINE;this.status('loading');this.timer=setTimeout(()=>this.fail(),DEADLINE);return;}
     try{this.worker??=this.createWorker();this.pump();}catch{this.fail();}
   }
   private pump(){
@@ -102,7 +140,10 @@ export class KokoroPlayback{
     };
     worker.onerror=()=>{if(valid())this.failInference();};worker.onmessageerror=()=>{if(valid())this.failInference();};
     if(!this.playing)this.status('loading');
-    this.timer=setTimeout(fail,DEADLINE);
+    const remaining=this.firstDeadline?Math.max(0,this.firstDeadline-Date.now()):DEADLINE;
+    this.firstDeadline=0;
+    if(!remaining){fail();return;}
+    this.timer=setTimeout(fail,remaining);
     try{worker.postMessage(request);}catch{fail();}
   }
 }

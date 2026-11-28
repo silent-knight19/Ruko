@@ -35,8 +35,8 @@ export function Verdict({state}:{state:IncidentState}) {
     <p>यह कॉल करने वाले की पहचान की पुष्टि नहीं है।</p>
     {d.context?.confirmedLink&&<p data-context-confirmed>आपकी पुष्टि: कॉल करने वाले ने भेजा हुआ लिंक खोलने को कहा। इस आधार पर अतिरिक्त सावधानी की सलाह है।</p>}
 
-    {d.analysis.evidence.length>0?<details><summary>क्यों?</summary><ul className="evidence-list" aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
-      <li key={e.indicator}><strong>{INDICATOR[e.indicator]}:</strong> {d.sanitized.text.slice(e.span.start,e.span.end).slice(0,180)}</li>)}</ul></details>:
+    {d.analysis.evidence.length>0?<ul className="evidence-list" aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
+      <li key={e.indicator}><strong>{INDICATOR[e.indicator]}:</strong> {d.sanitized.text.slice(e.span.start,e.span.end).slice(0,180)}</li>)}</ul>:
       !d.context?.confirmedLink&&<p>सुरक्षित होने की पुष्टि नहीं हुई है।</p>}
     {risk==='UNCLEAR'&&<details><summary>सलाह की सीमा</summary><p>अपने आधिकारिक संपर्क से जाँचे हुए सामान्य लेन-देन पर रोक नहीं है।</p></details>}
   </section>;

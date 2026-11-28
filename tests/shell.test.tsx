@@ -1,63 +1,52 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from '../src/ui/App';
-import { kokoroAssetsReady } from '../src/audio/availability';
+import { AgeStep, IssueStep, ISSUES, ISSUE_PROMPT } from '../src/ui/Journey';
 
-describe('typed journey shell',()=>{
+describe('guided journey shell',()=>{
   const markup=renderToStaticMarkup(<App/>);
-  it('renders Ruko and three stop-first instructions',()=>{
+  it('opens on a single age step, not the incident dashboard',()=>{
     expect(markup).toContain('data-app="ruko"');
-    expect(markup).toContain('संदिग्ध कॉल काटिए।');
-    expect(markup).toContain('पैसे मत भेजिए।');
-    expect(markup).toContain('बैंक का OTP या PIN मत बताइए।');
+    expect(markup).toContain('data-stage="age"');
+    expect(markup).toContain('आपकी उम्र कितनी है?');
+    expect(markup).not.toMatch(/class="voice-panel|class="panel gate"|data-nav=|data-issue-step|data-verdict/);
   });
-  it('exposes urgent help and the unknown call gate before any description',()=>{
+  it('exposes emergency help before age selection',()=>{
     expect(markup).toContain('पैसे भेज दिए या खाते से कटे?');
     expect(markup).toContain('1930');
-    expect(markup).toContain('आवाज़ बंद है');
+    expect(markup.indexOf('class="emergency primary"')).toBeLessThan(markup.indexOf('data-age-step'));
   });
-  it('honestly discloses browser speech service and local Kokoro availability with typing fallback',()=>{
-    expect(markup).toContain('आवाज़ पहचान के लिए ब्राउज़र ऑनलाइन सेवा इस्तेमाल कर सकता है।');
-    expect(markup).toContain(kokoroAssetsReady?'सलाह सुनिए / फिर सुनिए':'सलाह सुनिए (अभी उपलब्ध नहीं)');
-    expect(markup).toContain('लिखकर बताइए');
-    expect(markup).toMatch(/data-nav="examples"[^>]*>/);
-    expect(markup).toContain('OTP, PIN, कार्ड या आधार नंबर न बताएं।');
-    expect(markup).toContain('disabled=""');
+  it('offers age ranges, a skip and honest no-persistence disclosure',()=>{
+    const age=renderToStaticMarkup(<AgeStep advance={()=>{}}/>);
+    expect(age.match(/data-age-choice=/g)).toHaveLength(4);
+    expect(age).toContain('data-age-skip');
+    expect(age).toContain('उम्र दर्ज या सेव नहीं होती');
+    expect(age).not.toMatch(/<input|<form/);
   });
-});
-
-
-describe('voice-led UI redesign',()=>{
-  const markup=renderToStaticMarkup(<App/>);
-  it('keeps emergency control before the safety workspace and has a single live-call gate',()=>{
-    expect(markup.indexOf('class="emergency primary"')).toBeLessThan(markup.indexOf('workspace workspace-split'));
-    expect(markup.match(/class="panel gate"/g)).toHaveLength(1);
-    expect(markup).toContain('data-call-status="unknown"');
-    expect(markup).toContain('aria-describedby="voice-status privacy"');
-  });
-  it('uses local decorative voice graphics and a labelled primary voice action',()=>{
+  it('uses local decorative icons only and an accessible heading',()=>{
     expect(markup).toContain('brand-mark');
-    expect(markup).toContain('voice-bars');
     expect(markup).toContain('aria-hidden="true"');
+    expect(markup).toContain('aria-labelledby="journey-title"');
     expect(markup).not.toMatch(/<img|<iframe|<script|<link[^>]+href=/);
   });
-});
-
-describe('focused information architecture',()=>{
-  const markup=renderToStaticMarkup(<App/>);
-  it('keeps four secondary destinations under a closed disclosure with exactly one selected',()=>{
-    expect(markup.match(/data-nav=/g)).toHaveLength(4);
-    expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(markup).toContain('data-view="case"');
-    expect(markup).toContain('aria-label="अन्य मदद"');
-    expect(markup).toContain('<details class="more-menu"><summary>और मदद व विकल्प</summary>');
-    expect(markup).not.toContain('class="result-nav"');
+  it('provides exactly six real-problem choices, with an independent practice route',()=>{
+    const issues=renderToStaticMarkup(<IssueStep choose={()=>{}} practice={()=>{}}/>);
+    expect(issues.match(/data-issue=/g)).toHaveLength(6);
+    expect(issues).toContain('data-issue="loss"');
+    expect(issues).toContain('data-issue="call"');
+    expect(issues).toContain('data-issue="arrest"');
+    expect(issues).toContain('सिर्फ अभ्यास करना है');
+    expect(issues).not.toMatch(/data-example-id|data-verdict|data-transcript/);
   });
-  it('home does not mount unrelated example, family or reporting content',()=>{
-    expect(markup).not.toMatch(/data-scenarios|data-family-preview|data-reporting=|class="panel privacy-footer"/);
-    expect(markup).toContain('data-call-status="unknown"');
-    expect(markup).toContain('गोपनीयता और सीमाएँ');
-    expect(markup).toContain('पैसे भेज दिए या खाते से कटे?');
+  it('uses a distinct contextual prompt for each issue, with no supplied verdict',()=>{
+    expect(new Set(Object.values(ISSUE_PROMPT)).size).toBe(6);
+    expect(Object.keys(ISSUE_PROMPT).sort()).toEqual(ISSUES.map(i=>i.id).sort());
+    expect(ISSUE_PROMPT.call).toContain('कॉल');
+    expect(ISSUE_PROMPT.arrest).toContain('गिरफ्तारी');
+  });
+  it('shows neither microphone nor provider controls during age selection',()=>{
+    expect(markup).not.toMatch(/aria-describedby="voice-status privacy"|data-ai-open|data-family-preview|data-reporting=/);
+    expect(markup).toContain('आप बिना इंतज़ार आगे बढ़ सकते हैं');
   });
 });
 

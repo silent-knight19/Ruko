@@ -190,3 +190,40 @@ details:not([open]) > :not(summary) { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+
+/* Guided Ruko: a single active step, distinct from the underlying safety engine. */
+:root { --green: #185b54; --deep: #173c46; --soft: #e8f2ef; }
+body { background: #f3f6f7; }
+.shell[data-stage="age"],.shell[data-stage="issue"] { max-width: 760px; }
+.journey-card { padding: clamp(18px,4vw,32px); border: 1px solid #cad6d9; border-radius: 24px; background: #fff; margin: 18px 0; }
+.step-label { color: #465750; font-weight: 700; margin-bottom: .35rem; }
+.journey-card h2 { font-size: clamp(1.45rem,4vw,1.85rem); margin-bottom: .65rem; color: var(--deep); }
+.journey-card p { color: #465750; }
+.age-options,.issue-options { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; margin: .8rem 0; }
+button.journey-option { display: flex; justify-content: space-between; text-align: start; gap: .6rem; margin: 0; padding: .65rem .8rem; min-height: 66px; color: var(--deep); background: #f8fbfa; border-color: #97b2ae; }
+button.journey-option:hover { background: #e8f2ef; border-color: var(--green); }
+button.journey-option.loss-option { color: #762124; background: #fff0ee; border-color: #ce9495; }
+.issue-option .ui-icon,.journey-option > .ui-icon:last-child { flex-shrink: 0; }
+.issue-icon { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 12px; color: var(--deep); background: #e3eeeb; flex-shrink: 0; }
+.loss-option .issue-icon { color: #762124; background: #f7d8d6; }
+.issue-options button > span:nth-child(2) { flex: 1; }
+.journey-skip { border-color: transparent; margin: .4rem 0; }
+.journey-note { border-top: 1px solid #d4dddd; padding-top: .65rem; margin-top: .65rem; }
+.shell[data-stage="flow"][data-screen="home"] .view-heading h2 { color: var(--deep); font-size: 1.6rem; }
+.shell[data-stage="flow"] .voice-panel { border-color: #a5b8b6; background: white; border-radius: 20px; }
+button.mic { min-height: 104px; font-size: 1.5rem; background: #185b54; border-color: #185b54; }
+.mic-symbol { display: grid; place-items: center; width: 2em; height: 2em; border: 1px solid #a9d5ca; border-radius: 50%; background: #12463f; flex-shrink: 0; }
+.mic-symbol .ui-icon { width: 1.1em; height: 1.1em; }
+.entry-actions .write-action { align-self: center; min-height: 56px; }
+.home-safety { background: #eaf2f3; border-color: #bcced0; }
+.home-safety h2 { font-size: 1.1rem; }
+.utility-footer .change-issue { min-height: 48px; }
+@media (min-width: 650px) {
+  .age-options,.issue-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .issue-options .loss-option { grid-column: 1/-1; }
+}
+@media (max-width: 400px) {
+  button.journey-option { padding: .5rem; }
+  .journey-card { padding: 14px; }
+  .issue-icon { width: 1.6em; height: 1.6em; }
+}
