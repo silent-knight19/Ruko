@@ -26,4 +26,21 @@ const say=(text:string)=>text.replaceAll('OTP','ओ टी पी').replaceAll('
 export const SPOKEN_COPY=Object.fromEntries(Object.entries(AUDIO_COPY).map(([id,text])=>[id,say(text)])) as Readonly<Record<ClipId,string>>;
 
 // Split only at reviewed sentence boundaries, never inside a number or instruction.
-export const SPOKEN_SEGMENTS=Object.fromEntries(Object.entries(SPOKEN_COPY).map(([id,text])=>[id,text.split(/(?<=\.)\s+/u)])) as Readonly<Record<ClipId,readonly string[]>>;
+const splitSentences=(text:string):readonly string[]=>text.split(/(?<=\.)\s+/u);
+export const SPOKEN_SEGMENTS={
+  stop_first:splitSentences(SPOKEN_COPY.stop_first),
+  verdict_vls:splitSentences(SPOKEN_COPY.verdict_vls),
+  verdict_ps:splitSentences(SPOKEN_COPY.verdict_ps),
+  verdict_u:splitSentences(SPOKEN_COPY.verdict_u),
+  play_digital:splitSentences(SPOKEN_COPY.play_digital),
+  play_bank:splitSentences(SPOKEN_COPY.play_bank),
+  play_courier:splitSentences(SPOKEN_COPY.play_courier),
+  play_payment:splitSentences(SPOKEN_COPY.play_payment),
+  play_device:splitSentences(SPOKEN_COPY.play_device),
+  play_forward:splitSentences(SPOKEN_COPY.play_forward),
+  play_generic:splitSentences(SPOKEN_COPY.play_generic),
+  route_loss:splitSentences(SPOKEN_COPY.route_loss),
+  route_exposure:splitSentences(SPOKEN_COPY.route_exposure),
+  route_device:splitSentences(SPOKEN_COPY.route_device),
+  route_unknown:splitSentences(SPOKEN_COPY.route_unknown),
+} as const satisfies Record<ClipId,readonly string[]>;
