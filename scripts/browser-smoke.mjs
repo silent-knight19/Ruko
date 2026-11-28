@@ -270,6 +270,23 @@ try{
   await goView('report');
   assert.equal(await evaluate('Boolean(document.querySelector(".report-view"))&&!document.querySelector("[data-scenarios],.voice-panel,.audio-panel")'),true);
   assert.equal(await evaluate('Boolean(document.querySelector(".report-view [data-handoff=call]").getClientRects().length&&document.querySelector(".report-view [data-handoff=ncrp]").getClientRects().length)'),true,'General reporting links must be directly visible');
+  await clickSelector('[data-bank-id=sbi]');
+  await expectPage('document.querySelector("[data-bank-details]")?.dataset.bankDetails==="sbi"','Bank selection failed');
+  assert.equal(await evaluate('document.querySelector("[data-handoff=bank-whatsapp]").href'),'https://wa.me/919022690226');
+  assert.equal(await evaluate('document.querySelector("[data-handoff=bank-phone]").getAttribute("href")'),'tel:1800111109');
+  await clickSelector('[data-bank-back]');
+  await clickSelector('[data-bank-id=pnb]');
+  await expectPage('document.querySelector("[data-bank-wa-kind]")?.dataset.bankWaKind==="blocking"','PNB limitation missing');
+  assert.equal(await evaluate('document.querySelector("[data-bank-details]").textContent.includes("WhatsApp पर धोखाधड़ी की शिकायत स्वीकार नहीं होती")'),true);
+  await clickSelector('[data-bank-back]');
+  await clickSelector('[data-bank-all]');
+  await expectPage('document.querySelectorAll("[data-bank-id]").length===77','Full bank directory missing');
+  await clickSelector('[data-bank-id=jio]');
+  await expectPage('Boolean(document.querySelector("[data-bank-wa-unverified]"))&&!document.querySelector("[data-handoff=bank-whatsapp]")','Unverified WhatsApp route exposed');
+  await clickSelector('[data-bank-friend]');
+  await expectPage('document.querySelector("main").dataset.view==="family"&&Boolean(document.querySelector("[data-family-preview]"))','Trusted-person fallback unavailable');
+  await goView('report');
+
   assert.equal(await evaluate('document.activeElement===document.querySelector(".view-heading h2")'),true,'Navigation did not focus page heading');
   await assertLayout(320);
   await goView('family');

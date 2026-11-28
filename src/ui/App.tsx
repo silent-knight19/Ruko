@@ -9,6 +9,7 @@ import type { IncidentEvent, IncidentState, OperationToken } from '../app/incide
 import { DISCLAIMER, PRIVACY, SCENARIOS } from '../content/hindi';
 import { AssessmentBreakdown,Baseline, Prevention, Reporting, Questions, Urgent, Verdict } from './Guidance';
 import { FamilyPreview, GeneralReporting } from './Handoffs';
+import { BankSupport } from './BankSupport';
 import { AUDIO_COPY } from '../content/audio';
 import { kokoroAssetsReady } from '../audio/availability';
 import { speechDevicePolicy } from '../audio/device-policy';
@@ -426,7 +427,8 @@ export function App() {
     {onCase&&isResult&&<div className="next-steps">
       <button type="button" data-result-view="questions" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>
       {!isExample&&<button type="button" className="secondary" data-share-report-open onClick={()=>changeView('family')}><Icon name="family"/>किसी से मदद लें / रिपोर्ट साझा करें</button>}
-      {guidance.harm.modules.length===0&&state.description?.analysis.risk!=='UNCLEAR'&&<button type="button" className="secondary" onClick={()=>changeView('report')}>रिपोर्ट करने के विकल्प<Icon name="arrow"/></button>}
+      {!isExample&&<button type="button" className="secondary" data-bank-support-open onClick={()=>changeView('report')}><Icon name="phone"/>अपने बैंक से मदद लें</button>}
+      
     </div>}
 
     {currentView==='examples'&&<section className="panel scenario-panel" data-scenarios>
@@ -438,9 +440,11 @@ export function App() {
     {currentView==='report'&&<div className="report-view">
       {isResult&&state.description&&!guidance.harm.modules.length?<Reporting guidance={guidance} state={state} dispatch={send}/>:!guidance.harm.modules.length?<GeneralReporting expanded/>:null}
       <p className="support-hint">असली जानकारी केवल खुद खोली गई आधिकारिक सेवा पर दें। Ruko अपने आप कोई रिपोर्ट नहीं भेजता।</p>
+      <BankSupport key={state.sessionId} state={state} friend={()=>changeView('family')}/>
       {isResult&&<button type="button" className="secondary" data-result-view="questions" onClick={()=>changeView('questions')}>जरूरी सवाल देखें</button>}
     </div>}
     {currentView==='family'&&<FamilyPreview key={state.sessionId} expanded state={state} example={isExample} trustedDevice={guidance.harm.modules.includes('DEVICE')||guidance.harm.modules.includes('FORWARD')}/>}
+    {currentView==='family'&&<button type="button" className="secondary" data-bank-support-open onClick={()=>changeView('report')}><Icon name="phone"/>अपने बैंक से मदद लें</button>}
     {currentView==='privacy'&&<section className="panel privacy-footer"><p>{PRIVACY}</p><p>{DISCLAIMER}</p><p>तत्काल शारीरिक खतरे में स्थानीय आपातकालीन मदद लें।</p></section>}
     {state.emergency&&<button type="button" className="quiet" onClick={()=>send({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
 
