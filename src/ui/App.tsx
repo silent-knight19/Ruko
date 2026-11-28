@@ -255,7 +255,7 @@ export function App() {
       <legend>क्या संदिग्ध कॉल अभी चालू है?</legend>
       <div className="choices">{CALL_OPTIONS.map(([status,label])=><button type="button" key={status} aria-pressed={state.callStatus===status}
         onClick={()=>{send({type:'set-call-status',status});setNotice('');}}>{label}</button>)}</div>
-      <p id="gate-help">{state.callStatus==='inactive'?'कॉल बंद है।': 'कॉल चालू है तो पहले काटिए। सिर्फ मैसेज आया है तो ‘नहीं’ चुनें।'}</p>
+      <p id="gate-help">{state.callStatus==='inactive'?'कॉल बंद है।': 'आवाज़ बंद है। कॉल काटें या सिर्फ मैसेज आया है तो ‘नहीं’ चुनें।'}</p>
     </fieldset>
   );
   const reviewControls=state.description?(<details key={state.sessionId+':'+state.revision} className="panel review-panel" open={!state.description.confirmed}><summary id="review-title">{state.description.confirmed?'अपना विवरण देखें या सुधारें':'क्या मैंने सही समझा?'}</summary>
@@ -404,6 +404,6 @@ export function App() {
         <button type="button" className="quiet" data-nav-utility="privacy" aria-current={currentView==='privacy'?'page':undefined} onClick={()=>changeView('privacy')}><Icon name="lock"/>गोपनीयता और सीमाएँ</button>
       </details>
     </div>
-    <footer className="app-footer"><p>यह सावधानी की सलाह है, पक्का फैसला नहीं।</p></footer>
+    <footer className="app-footer"><p>यह सावधानी की सलाह है, पक्का फैसला नहीं। आर्थिक धोखाधड़ी की मदद: 1930।</p></footer>
   </main>;
 }
