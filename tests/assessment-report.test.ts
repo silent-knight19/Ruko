@@ -1,6 +1,6 @@
 import { describe,it,expect } from 'vitest';
 import { scamWarningScore,reportEvidence } from '../src/domain/assessment-report';
-import { suggestedFindings } from '../src/ai/findings';
+import { suggestedFindings,aiWarningIndex } from '../src/ai/findings';
 import { analyze } from '../src/domain/analyze';
 import { sanitize } from '../src/domain/sanitize';
 
@@ -43,4 +43,12 @@ describe('AI-assisted detailed findings are suggestions, not independent proof',
       expect(suggestedFindings(extraction(candidate),clauses)).toEqual([]);
     expect(suggestedFindings(extraction(link,{...link,assertion:'NEGATED'}),clauses)).toEqual([]);
   });
+});
+
+it('scores only grounded AI indicators, deduplicates behaviors and abstains without evidence',()=>{
+  expect(aiWarningIndex([])).toBeNull();
+  expect(aiWarningIndex([{indicator:'authority'}])).toBeNull();
+  expect(aiWarningIndex([{indicator:'suspicious-link'}])).toBe(4);
+  expect(aiWarningIndex([{indicator:'bank-secret-demand'},{indicator:'bank-secret-demand'}])).toBe(8);
+  expect(aiWarningIndex([{indicator:'bank-secret-demand'},{indicator:'threat'},{indicator:'payment-demand'}])).toBe(9);
 });

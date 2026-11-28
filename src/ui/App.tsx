@@ -60,7 +60,6 @@ export function App() {
   const [voiceSeconds,setVoiceSeconds]=useState(30);
   const [canContinue,setCanContinue]=useState(false);
   const [audioStatus,setAudioStatus]=useState<AudioStatus>('idle');
-  const [aiPanelEpoch,setAiPanelEpoch]=useState(0);
   const [speechReady,setSpeechReady]=useState(kokoroAssetsReady);
   const speechReadyRef=useRef(kokoroAssetsReady);
   const audioRef=useRef<KokoroPlayback|null>(null);
@@ -412,6 +411,7 @@ export function App() {
       </div>
     </div>:null}
     {onCase&&isResult&&state.description&&<Verdict state={state}/>}
+    {onCase&&isResult&&!matchedGuide&&canUseContext(state)&&<ContextAssist liveOnly={floatingJourney} primary key={'context:'+state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
     {isResult&&(onQuestions||onCase&&priorityQuestions)&&<div id="incident-questions">
       <Questions key={state.sessionId+':'+state.revision+':'+(onQuestions?'all':'priority')} state={state} guidance={guidance} dispatch={send} priorityOnly={!onQuestions}/>
     </div>}
@@ -423,7 +423,7 @@ export function App() {
     {!guidance.harm.modules.length&&!(onCase&&isResult&&state.description)&&!entryView&&audioControls}
     {onCase&&isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
     {onCase&&isResult&&state.description&&<AssessmentBreakdown state={state}/>}
-    {floatingJourney&&onCase&&isResult&&!matchedGuide&&canUseContext(state)&&<ContextAssist liveOnly key={'live:'+state.sessionId+':'+state.revision} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/>}
+
     {onCase&&isResult&&<div className="next-steps">
       <button type="button" data-result-view="questions" className="primary" onClick={()=>changeView('questions')}>जरूरी सवाल देखें<Icon name="arrow"/></button>
       {!isExample&&<button type="button" className="secondary" data-share-report-open onClick={()=>changeView('family')}><Icon name="family"/>किसी से मदद लें / रिपोर्ट साझा करें</button>}
@@ -452,10 +452,10 @@ export function App() {
     <div className="utility-footer">
       {entryView&&state.screen==='home'&&<button type="button" className="quiet change-issue" onClick={()=>reset()}>समस्या बदलें</button>}
       {isResult&&<button type="button" className="quiet reset-button" onClick={()=>reset()}><Icon name="reset"/>नया मामला / सब साफ़ करें</button>}
-      <details ref={moreMenu} className="more-menu" onToggle={event=>{if(!event.currentTarget.open){const ai=event.currentTarget.querySelector<HTMLDetailsElement>('.experimental-ai');if(ai)ai.open=false;}}}><summary>और मदद व विकल्प</summary>
+      <details ref={moreMenu} className="more-menu"><summary>और मदद व विकल्प</summary>
         {entryView&&!guidance.harm.modules.length&&audioControls}
         {onCase&&isResult&&state.description?.confirmed&&reviewControls}
-        {!floatingJourney&&onCase&&isResult&&canUseContext(state)&&<details key={state.sessionId+':'+state.revision} className="panel experimental-ai" onToggle={event=>{if(!event.currentTarget.open){contextOwner.current.invalidate();setAiPanelEpoch(v=>v+1);}}}><summary>अतिरिक्त AI परीक्षण (काल्पनिक)</summary><ContextAssist key={state.sessionId+':'+state.revision+':'+aiPanelEpoch} state={state} current={()=>stateRef.current} owner={contextOwner.current} dispatch={send}/></details>}
+
         {!isResult&&<button type="button" className="quiet reset-button" onClick={()=>reset()}><Icon name="reset"/>नया मामला / सब साफ़ करें</button>}
         <nav className="main-nav" aria-label="अन्य मदद">{NAV.map(item=><button type="button" key={item.view} data-nav={item.view}
           aria-current={(currentView==='questions'?'case':currentView)===item.view?'page':undefined}

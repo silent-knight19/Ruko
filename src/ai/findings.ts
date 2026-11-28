@@ -24,3 +24,17 @@ export function suggestedFindings(raw:unknown,clauses:readonly ApprovedClause[])
   }
   return result;
 }
+
+/** Provisional indicator strength, not calibrated confidence. Each behavior
+ * contributes once; unconfirmed suggestions cannot change the local verdict. */
+const WEIGHT:Readonly<Partial<Record<Indicator,number>>>={
+  'bank-secret-demand':8,'pin-to-receive':8,'remote-arrest':8,'forwarding-demand':7,
+  'remote-control':6,'suspicious-app':6,'payment-demand':4,'suspicious-link':4,
+  threat:3,secrecy:3,'video-control':3,
+};
+export function aiWarningIndex(findings:readonly {indicator:Indicator}[]):number|null{
+  const weights=[...new Set(findings.map(f=>f.indicator))].map(i=>WEIGHT[i]??0).filter(w=>w>0);
+  if(!weights.length)return null;
+  const strongest=Math.max(...weights);
+  return Math.min(9,strongest+Math.min(2,weights.length-1));
+}
