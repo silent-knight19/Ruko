@@ -168,6 +168,15 @@ describe('P2-01 speech lifecycle (mocked vendor, not a real-device ASR claim)', 
     expect(ended).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
   });
+  it('a revised interim result cannot reveal a secret after dropping the OTP cue',()=>{
+    const h=harness();h.capture.start();
+    h.instances[0]?.emit(0,[{text:'मेरा बैंक OTP 84',final:false}]);
+    h.instances[0]?.emit(0,[{text:'849201',final:false}]);
+    expect(h.updates.at(-1)?.description.text).toContain(MASK);
+    expect(JSON.stringify(h.updates)).not.toContain('849201');
+    h.instances[0]?.end();
+    expect(h.ends[0]?.final).toBeNull();
+  });
   it('contextual OTP split across manual continuation remains masked',()=>{
     const h=harness();h.capture.start();
     h.instances[0]?.emit(0,[{text:'बैंक का OTP',final:true}]);h.instances[0]?.end();
