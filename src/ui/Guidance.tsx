@@ -38,7 +38,7 @@ export function Verdict({state}:{state:IncidentState}) {
     {risk==='UNCLEAR'&&<p>सलाह संदिग्ध माँगों के लिए है। सामान्य डिलीवरी या अपने आधिकारिक संपर्क से जाँचे हुए लेन-देन पर पूरी रोक नहीं है।</p>}
     {d.analysis.evidence.length>0?<ul className="evidence-list" aria-label="मुख्य संकेत" data-evidence>{d.analysis.evidence.slice(0,3).map(e=>
       <li key={e.indicator}><strong>{INDICATOR[e.indicator]}:</strong> {d.sanitized.text.slice(e.span.start,e.span.end).slice(0,180)}</li>)}</ul>:
-      <p>अभी कोई स्पष्ट संदिग्ध संकेत नहीं मिला। इसका मतलब सुरक्षित होने की पुष्टि नहीं है।</p>}
+      !d.context?.confirmedLink&&<p>अभी कोई स्पष्ट संदिग्ध संकेत नहीं मिला। इसका मतलब सुरक्षित होने की पुष्टि नहीं है।</p>}
   </section>;
 }
 function AnswerButtons({value,onAnswer,correction=false}:{value?:QuestionAnswer;onAnswer:(a:QuestionAnswer)=>void;correction?:boolean}) {

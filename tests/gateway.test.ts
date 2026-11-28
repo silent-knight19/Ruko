@@ -60,6 +60,15 @@ describe('provider adapters use fixed, private, bounded protocol',()=>{
     expect(await extractFrom('gemini','key',clauses,signal(),vi.fn<Transport>().mockResolvedValue(json({promptFeedback:{blockReason:'SAFETY'}})))).toEqual({ok:false,error:'blocked'});
     expect(await extractFrom('gemini','key',clauses,signal(),vi.fn<Transport>().mockResolvedValue(json({candidates:[{finishReason:'STOP',content:{role:'model',parts:[{text:raw,functionCall:{}}]}}]})))).toEqual({ok:false,error:'invalid_output'});
   });
+  it('rejects a malformed provider response promptly even if stream cancellation never settles',async()=>{
+    const stream=new ReadableStream<Uint8Array>({cancel:()=>new Promise<void>(()=>{})});
+    const invalid=new Response(stream,{headers:{'content-type':'text/html'}});
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),100);
+    try{
+      expect(await extractFrom('groq','key',clauses,controller.signal,vi.fn<Transport>().mockResolvedValue(invalid))).toEqual({ok:false,error:'invalid_output'});
+    }finally{clearTimeout(timer);}
+  });
   it('rejects redirected responses and never sends after abort',async()=>{
     const redirected=groq();Object.defineProperty(redirected,'redirected',{value:true});
     expect(await extractFrom('groq','key',clauses,signal(),vi.fn<Transport>().mockResolvedValue(redirected))).toEqual({ok:false,error:'invalid_output'});

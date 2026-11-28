@@ -4,12 +4,16 @@ interface Active {readonly token:ContextToken;readonly controller:AbortControlle
 export class ContextOwnership {
   private generation=0;
   private session=-1;
+  private revision=-1;
   private readonly used=new Set<number>();
   private active:Active|null=null;
   invalidate(){this.generation++;const previous=this.active;this.active=null;previous?.controller.abort();}
   cancel(token:ContextToken){if(this.active?.token===token)this.invalidate();}
   open(revision:RevisionToken):{token:ContextToken;signal:AbortSignal}|null{
+    if(!Number.isSafeInteger(revision.sessionId)||revision.sessionId<1||!Number.isSafeInteger(revision.revision)||revision.revision<0)return null;
+    if(revision.sessionId<this.session||revision.sessionId===this.session&&revision.revision<this.revision)return null;
     if(this.session!==revision.sessionId){this.invalidate();this.session=revision.sessionId;this.used.clear();}
+    this.revision=revision.revision;
     if(this.used.size>=3||this.used.has(revision.revision))return null;
     this.invalidate();
     const token={...revision,generation:this.generation},controller=new AbortController();

@@ -376,3 +376,25 @@ describe('additional audit boundary pairs',()=>{
 it('zero-width numeric separator normalization leaves no secret digits',()=>{
   expect(sanitize('Bank OTP 1\u200b2\u200c3\u200d4').text).not.toMatch(/\d/);
 });
+
+
+describe('Phase 3 safety review: completed device exposure and explicit forwarding references',()=>{
+  it('recognizes coercive completed installation without treating an instruction alone as completed',()=>{
+    expect(guide('The caller made me install a suspicious app').guidance.harm.modules).toContain('DEVICE');
+    expect(guide('The caller told me to install a suspicious app').guidance.harm.modules).not.toContain('DEVICE');
+    expect(guide('The caller never made me install a suspicious app').guidance.harm.modules).not.toContain('DEVICE');
+  });
+  it('recognizes an explicit caller request for remote access but not user-initiated or protective mentions',()=>{
+    expect(guide('The caller requested remote access').result.risk).toBe('POSSIBLY_SCAM');
+    expect(guide('I requested remote access').result.risk).toBe('UNCLEAR');
+    expect(guide('The caller did not request remote access').result.risk).toBe('UNCLEAR');
+    expect(guide('The caller told me not to grant remote access').result.risk).toBe('UNCLEAR');
+  });
+  it('only carries completed forwarding across an immediately preceding affirmative forwarding request',()=>{
+    expect(guide('The caller asked me to activate forwarding and I already activated it').guidance.harm.modules).toContain('FORWARD');
+    expect(guide('The caller asked me to activate forwarding and I did not activate it').guidance.harm.modules).not.toContain('FORWARD');
+    expect(guide('I already activated it').guidance.harm.modules).not.toContain('FORWARD');
+    expect(guide('The caller told me not to activate forwarding and I already activated it').guidance.harm.modules).not.toContain('FORWARD');
+    expect(guide('The caller asked me to activate forwarding. I checked another setting. I already activated it').guidance.harm.modules).not.toContain('FORWARD');
+  });
+});

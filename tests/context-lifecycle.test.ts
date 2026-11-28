@@ -53,6 +53,15 @@ describe('AI incident lifecycle and monotonic context',()=>{
     for(const item of [example,reduce(s,{type:'set-call-status',status:'active'}),reduce(s,{type:'emergency'}),typed('Caller asked for my bank OTP'),typed('Police ne video call kiya')])
       expect(offer(item)).toBe(item);
   });
+  it('prioritizes unresolved exposure over optional AI even when no urgent module exists',()=>{
+    const s=typed(),d=s.description!;
+    const masked:IncidentState={...s,description:{...d,sanitized:{text:'[masked]',masks:[{kind:'banking-secret',span:{start:0,end:8}}]}}};
+    expect(incidentGuidance(masked).harm.modules).toEqual([]);
+    expect(incidentGuidance(masked).offerExposureQuestion).toBe(true);
+    expect(canUseContext(masked)).toBe(false);
+    expect(offer(masked)).toBe(masked);
+    expect(canUseContext(reduce(masked,{type:'answer-harm',kind:'credential',answer:'no'}))).toBe(true);
+  });
   it('retains accepted context across navigation, clears on explicit edit',()=>{
     const s=reply(offer(typed()),'yes'),moved=reduce(s,{type:'external-handoff'});
     expect(effectiveAnalysis(moved)?.risk).toBe('POSSIBLY_SCAM');
@@ -71,6 +80,14 @@ describe('AI ownership and exact same-origin client',()=>{
     owner.invalidate();expect(b.signal.aborted).toBe(true);expect(owner.open(r)).toBeNull();
     for(const revision of [2,3]){const token={sessionId:1,revision},x=owner.open(token)!;expect(owner.send(x.token,token)).not.toBeNull();}
     expect(owner.open({sessionId:1,revision:4})).toBeNull();expect(owner.open({sessionId:2,revision:0})).not.toBeNull();
+  });
+  it('rejects stale session/revision opens without replacing the current owner',()=>{
+    const owner=new ContextOwnership(),r={sessionId:2,revision:3},a=owner.open(r)!;
+    expect(owner.open({sessionId:1,revision:99})).toBeNull();
+    expect(owner.open({sessionId:2,revision:2})).toBeNull();
+    expect(owner.open({sessionId:NaN,revision:0})).toBeNull();
+    expect(a.signal.aborted).toBe(false);
+    expect(owner.send(a.token,r)).not.toBeNull();
   });
   it('treats missing/invalid capabilities as disabled and never performs provider calls',async()=>{
     const signal=new AbortController().signal;
