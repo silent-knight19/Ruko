@@ -165,6 +165,18 @@ details:not([open]) > :not(summary) { display: none !important; }
   .report-destinations,.family-actions { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   .utility-footer:has(>button) { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
 }
+/* Short laptop screens: reclaim decorative spacing, not text or target size.
+   Keep the same centered reading lane and the entire first task visible. */
+@media (min-width: 900px) and (max-height: 800px) {
+  .shell { padding-block: 12px; }
+  .topbar { padding-bottom: 6px; margin-bottom: 8px; }
+  .view-heading { margin-bottom: 8px; }
+  .workspace,.interaction { gap: 8px; }
+  .panel { padding: 12px 16px; }
+  .gate { padding-top: 6px; }
+  .home-safety .safety-steps { gap: 6px; }
+  .home-safety .safety-steps li { padding-block: 0; }
+}
 @media (max-width: 649px) {
   .topbar .emergency { flex: 1 1 100%; width: 100%; }
   .view-heading h2 { font-size: 1.35rem; }
