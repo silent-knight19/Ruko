@@ -112,6 +112,7 @@ async function assertLayout(width){
   assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'Horizontal overflow at '+width);
   assert.equal(await evaluate('Array.from(document.querySelectorAll("button,summary,a[data-handoff]")).filter(e=>e.getClientRects().length).every(e=>e.getBoundingClientRect().height>=44-0.1)'),true,'Undersized visible control');
   assert.equal(await evaluate('parseFloat(getComputedStyle(document.body).fontSize)>=20'),true,'Body text undersized');
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("button.primary,a[data-handoff]")).filter(e=>e.getClientRects().length).every(e=>e.getBoundingClientRect().height>=56-0.1)'),true,'Primary control below 56px');
 }
 try{
   const portFile=join(profile,'DevToolsActivePort');
@@ -149,6 +150,7 @@ try{
     return Array.from(document.querySelectorAll('button')).filter(e=>!e.disabled&&e.getClientRects().length).map(e=>{const s=getComputedStyle(e);const a=luminance(s.color),b=luminance(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);});
   })()`);
   assert.ok(contrast.length&&contrast.every(r=>r>=4.5),'Home button text contrast below 4.5:1');
+  assert.equal(await evaluate('(()=>{const mic=document.querySelector("button.mic"),emergency=document.querySelector("button.emergency"),write=document.querySelector("button.write-action");return getComputedStyle(mic).backgroundColor!==getComputedStyle(emergency).backgroundColor&&getComputedStyle(mic).backgroundColor!==getComputedStyle(write).backgroundColor&&mic.getBoundingClientRect().height>=80;})()'),true,'Voice, emergency and typed fallback lack distinct hierarchy');
   assert.equal(await evaluate('document.documentElement.lang'),'hi');
   // Default browser scale, common laptop and desktop viewport sizes.
   async function assertDesktopFit(width,height,selectors){
@@ -159,7 +161,7 @@ try{
     assert.equal(geometry.scale,1,'Expected default viewport scale');
     assert.equal(geometry.root,'20px','Primary font size changed');
     assert.equal(geometry.overflow,false,'Desktop horizontal overflow');
-    assert.ok(geometry.navWidth>=width*.88,'Excessive desktop gutters: '+JSON.stringify(geometry));
+    assert.ok(geometry.navWidth<=800&&geometry.navWidth>=650,'Reading column must stay bounded: '+JSON.stringify(geometry));
     console.log('Viewport layout diagnostic '+width+'x'+height+': '+JSON.stringify(await evaluate('Array.from(document.querySelectorAll(".topbar,.main-nav,.view-heading,.screen-title,.workspace,.interaction,.gate,.voice-panel,.entry-actions,.privacy-callout")).map(e=>{const r=e.getBoundingClientRect();return {element:e.className,top:r.top,bottom:r.bottom,width:r.width,height:r.height};})')));
     for(const control of geometry.controls)assert.ok(!control.missing&&control.top>=0&&control.bottom<=height&&control.height>=44,'Primary control outside viewport: '+JSON.stringify({width,height,control}));
     console.log('Desktop viewport fit '+width+'x'+height+': '+JSON.stringify(geometry.controls));
@@ -181,7 +183,7 @@ try{
   // Redesign: wide and narrow layouts must preserve real reading order and
   // avoid overflow; all existing safety assertions below remain intact.
   await assertLayout(1280);
-  assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return Math.abs(a.top-b.top)<3&&a.right<b.left;})()'),true,'Desktop workspace not split');
+  assert.equal(await evaluate('(()=>{const a=document.querySelector(".home-safety").getBoundingClientRect(),b=document.querySelector(".interaction").getBoundingClientRect();return a.bottom<=b.top&&Math.abs(a.left-b.left)<3&&Math.abs(a.width-b.width)<3;})()'),true,'Desktop reading flow is not one aligned column');
   assert.equal(await evaluate('document.querySelector(".brand-mark svg").getAttribute("aria-hidden")'), 'true');
   assert.equal(await evaluate('document.querySelectorAll(".gate").length'),1);
   assert.equal(await evaluate('getComputedStyle(document.querySelector("[role=status]")).display!=="none"'),true,'Empty live status must remain accessible');
