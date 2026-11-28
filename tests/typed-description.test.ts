@@ -26,6 +26,13 @@ describe('typed boundary',()=>{
     const pass=editDraft('Bank password: synthetic',emptyDraft());
     expect(editDraft(pass.text+'Suffix!',pass).text).toBe(pass.text);
   });
+  it('repeated spaced fragments after an existing mask cannot expose digits',()=>{
+    let d=editDraft('Bank OTP 4',emptyDraft());
+    for(const fragment of [' 5',' 6',' 7',' 8',' 9']){
+      d=editDraft(d.text+fragment,d);
+      expect(d.text).not.toMatch(/\d/);
+    }
+  });
   it('edit does not retain stale positive evidence',()=>{
     const state=initialIncident();
     const first=descriptionEvent(state,editDraft('OTP मांगा',emptyDraft()),'typed');

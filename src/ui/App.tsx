@@ -12,6 +12,8 @@ export function App() {
   const [draft,setDraft]=useState(emptyDraft);
   const [notice,setNotice]=useState('');
   const [examples,setExamples]=useState(false);
+  const [editingExample,setEditingExample]=useState(false);
+  const brandTitle=useRef<HTMLHeadingElement>(null);
   const gate=useRef<HTMLFieldSetElement>(null);
   const screenTitle=useRef<HTMLHeadingElement>(null);
   const input=useRef<HTMLTextAreaElement>(null);
@@ -21,14 +23,15 @@ export function App() {
   useEffect(()=>{
     if(state.screen==='input')input.current?.focus();
     else if(state.screen!=='home')screenTitle.current?.focus();
-  },[state.screen]);
+    else if(state.sessionId>1)brandTitle.current?.focus();
+  },[state.screen,state.sessionId]);
   useEffect(()=>{
     const onVisibility=()=>dispatch({type:'visibility',visible:document.visibilityState==='visible'});
     document.addEventListener('visibilitychange',onVisibility);
     return ()=>document.removeEventListener('visibilitychange',onVisibility);
   },[]);
   function reset(){
-    dispatch({type:'reset'});setDraft(emptyDraft());setNotice('');setExamples(false);
+    dispatch({type:'reset'});setDraft(emptyDraft());setNotice('');setExamples(false);setEditingExample(false);
   }
   function mic(){
     if(state.callStatus!=='inactive'){
@@ -42,29 +45,33 @@ export function App() {
     if(!edit&&isExample){
       reset();dispatch({type:'navigate',screen:'input'});return;
     }
+    setEditingExample(edit&&isExample);
     setDraft(edit&&state.description?state.description.sanitized:emptyDraft());
     dispatch({type:'navigate',screen:'input'});
   }
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    const next=descriptionEvent(state,draft,'typed');
+    const next=descriptionEvent(state,draft,editingExample?'scenario':'typed');
     if(!next){setNotice('कुछ लिखिए या उदाहरण चुनें। खाली विवरण का आकलन नहीं किया गया।');return;}
-    dispatch(next);setDraft(emptyDraft());setNotice('');
+    dispatch(next);setDraft(emptyDraft());setNotice('');setEditingExample(false);
   }
   function chooseExample(text:string){
     const next=descriptionEvent(state,editDraft(text,emptyDraft()),'scenario');
-    if(next){dispatch(next);setDraft(emptyDraft());setExamples(false);setNotice('');}
+    if(next){dispatch(next);setDraft(emptyDraft());setExamples(false);setNotice('');setEditingExample(false);}
   }
   return <main className="shell" aria-labelledby="ruko-title" data-app="ruko" data-screen={state.screen}>
-    <header className="brand"><p className="eyebrow">सावधानी पहले</p><h1 id="ruko-title">रुको <span lang="en">(Ruko)</span></h1>
+    <header className="brand"><p className="eyebrow">सावधानी पहले</p><h1 id="ruko-title" ref={brandTitle} tabIndex={-1}>रुको <span lang="en">(Ruko)</span></h1>
       <p>कॉल या मैसेज में क्या कहा गया, बताइए।</p></header>
-    <button type="button" className="emergency primary" onClick={()=>{dispatch({type:'emergency'});setNotice('');setDraft(emptyDraft());setExamples(false);}}>
+    <button type="button" className="emergency primary" onClick={()=>{
+      if(isExample)reset();
+      dispatch({type:'emergency'});setNotice('');setDraft(emptyDraft());setExamples(false);setEditingExample(false);
+    }}>
       पैसे भेज दिए या खाते से कटे?
     </button>
     {isResult&&<h2 className="screen-title" tabIndex={-1} ref={screenTitle}>{guidance.harm.modules.length?'अभी जरूरी मदद':'आपका आकलन'}</h2>}
     <Urgent guidance={guidance} example={isExample}/>
     {isResult&&state.description&&<Verdict state={state}/>}
-    {state.screen==='home'&&<section className="panel"><h2>पहले सुरक्षित कदम उठाइए</h2><Baseline/></section>}
+    {!isResult&&!guidance.harm.modules.length&&<section className="panel"><h2>पहले सुरक्षित कदम उठाइए</h2><Baseline/></section>}
     <fieldset className="panel gate" ref={gate} tabIndex={-1} aria-describedby="gate-help">
       <legend>क्या संदिग्ध कॉल अभी चालू है?</legend>
       <div className="choices">{CALL_OPTIONS.map(([status,label])=><button type="button" key={status} aria-pressed={state.callStatus===status}
@@ -76,8 +83,10 @@ export function App() {
     {!isResult&&<section className="panel" aria-label="विवरण देने के तरीके">
       <button type="button" className="primary mic" aria-describedby="voice-status" onClick={mic}>बोलिए</button>
       <p id="voice-status">आवाज़ की सुविधा अभी उपलब्ध नहीं है।</p>
+      <p>OTP, PIN, कार्ड या आधार नंबर न लिखें या बोलें।</p>
       {state.screen!=='input'&&<button type="button" className="primary secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
       {state.screen==='input'&&<form onSubmit={submit}>
+        {editingExample&&<p>आप काल्पनिक उदाहरण सुधार रहे हैं, नया असली मामला नहीं।</p>}
         <label htmlFor="description">क्या कहा गया था? अपने शब्दों में लिखिए।</label>
         <textarea ref={input} id="description" name="description" rows={5} value={draft.text} maxLength={4000}
           autoComplete="off" spellCheck={false} aria-describedby="privacy"
@@ -98,7 +107,8 @@ export function App() {
       </section>
       {!guidance.harm.modules.length&&<Prevention guidance={guidance}/>}
     </>}
-    {(isResult||guidance.harm.modules.length>0)&&<Questions key={state.sessionId} state={state} guidance={guidance} dispatch={dispatch}/>}
+    {isResult&&!state.description&&<button type="button" className="secondary" onClick={()=>openInput()}>लिखकर बताइए</button>}
+    {isResult&&<Questions key={state.sessionId} state={state} guidance={guidance} dispatch={dispatch}/>}
     {state.emergency&&<button type="button" className="quiet" onClick={()=>dispatch({type:'dismiss-emergency'})}>आपातकालीन मदद का अनुरोध बंद करें</button>}
     <section className="panel">
       <button type="button" className="secondary" aria-expanded={examples} onClick={()=>setExamples(v=>!v)}>उदाहरण / स्थिति चुनें</button>
@@ -106,7 +116,7 @@ export function App() {
         {SCENARIOS.map(s=><button type="button" key={s.id} className="secondary" data-example-id={s.id}
           onClick={()=>chooseExample(s.text)}>{s.label}</button>)}</div>}
     </section>
-    <FamilyPreview/>
+    <FamilyPreview key={state.sessionId}/>
     <button type="button" className="quiet" disabled aria-describedby="audio-status">सलाह सुनिए (अभी उपलब्ध नहीं)</button>
     <p id="audio-status">रिकॉर्ड की गई हिंदी सलाह अभी उपलब्ध नहीं है। ऊपर लिखी सलाह पढ़ें।</p>
     <button type="button" className="secondary" onClick={reset}>नया मामला / सब साफ़ करें</button>
