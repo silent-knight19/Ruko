@@ -8,7 +8,7 @@ import { sanitize } from '../domain/sanitize';
 import { statsSummary } from './scam-statistics';
 
 const LABEL:Record<HarmKind,string>={loss:'पैसे भेजे या खाते से कटे',credential:'बैंक की गोपनीय जानकारी साझा की',device:'संदिग्ध ऐप या स्क्रीन शेयर',forwarding:'कॉल फॉरवर्डिंग'};
-const clean=(text:string)=>sanitize(text).text.replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/(?:https?:\/\/|www\.)\S+/giu,'[लिंक हटाया गया]').trim().slice(0,1200);
+const clean=(text:string)=>sanitize(text).text.replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/(?:(?:https?|hxxps?|ftp):\/\/|www\.)\S+|\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/\S*)?/giu,'[लिंक हटाया गया]').trim().slice(0,1200);
 /** Report uses reviewed labels by default. Optional user-reviewed narrative
  * is never placed in an external URL, persisted, or transmitted by Ruko. */
 export function buildHelpReport(state:IncidentState,includeNarrative=false):string{

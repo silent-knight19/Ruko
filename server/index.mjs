@@ -7,12 +7,12 @@ import { createTtsService } from './tts-service';
 import { createResearchService } from './research-service';
 import { isResearchTopic } from '../src/content/public-research';
 import { MAX_WAV_BYTES } from '../src/audio/deepgram';
-import { open, readFile, stat, writeFile, rename, unlink } from 'node:fs/promises';
+import { lstat, open, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 const cacheDir='/var/lib/ruko/tts-cache';
 const cachePath=(key,suffix)=>{if(!/^[a-f0-9]{64}$/.test(key))throw Error('Invalid cache key');return cacheDir+'/'+key+suffix;};
 const speechCache={
-  async read(key){try{const path=cachePath(key,'.wav');const info=await stat(path);if(!info.isFile()||info.size>MAX_WAV_BYTES)return null;
+  async read(key){try{const path=cachePath(key,'.wav');const info=await lstat(path);if(!info.isFile()||info.size>MAX_WAV_BYTES)return null;
     const data=await readFile(path);return data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
   }catch(e){if(e.code==='ENOENT')return null;throw e;}},
   async reserve(key){
@@ -30,7 +30,7 @@ const researchDir='/var/lib/ruko/research-cache';
 const researchStorage={
   async read(topic){
     if(!isResearchTopic(topic))throw Error('Invalid topic');
-    try{const path=researchDir+'/'+topic+'.json';const info=await stat(path);if(!info.isFile()||info.size>32768)return null;return JSON.parse(await readFile(path,'utf8'));}
+    try{const path=researchDir+'/'+topic+'.json';const info=await lstat(path);if(!info.isFile()||info.size>32768)return null;return JSON.parse(await readFile(path,'utf8'));}
     catch(e){if(e.code==='ENOENT')return null;throw e;}
   },
   async reserve(topic,week){
@@ -88,25 +88,29 @@ const server=createServer({maxHeaderSize:8192,headersTimeout:5000,requestTimeout
     if(headers.host!==url.host||headers.origin!==undefined&&headers.origin!==origin||headers['sec-fetch-site']==='cross-site'){error(res,403,'blocked');return;}
     if(req.url==='/api/tts/capabilities'){
       if(req.method!=='GET'){error(res,405,'invalid');return;}
-      res.writeHead(200,{'content-type':'text/plain','content-length':'1','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(tts.enabled()?'1':'0');return;
+      res.writeHead(200,{'content-type':'text/plain','content-length':'1','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','connection':'close'});res.end(tts.enabled()?'1':'0');return;
     }
     if(req.url==='/api/tts/clip'||req.url==='/api/tts/cached'){
       if(req.method!=='POST'){error(res,405,'invalid');return;}
       if(headers.origin!==origin){error(res,403,'blocked');return;}
       if(typeof headers['content-type']!=='string'||!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(headers['content-type'])||headers['content-encoding']!==undefined){error(res,415,'invalid');return;}
+      const length=headers['content-length'];
+      if(length!==undefined&&(!/^\d+$/.test(length)||Number(length)>MAX_BYTES)){error(res,413,'invalid');return;}
       const parsed=await readBody(req);
       if(parsed.status!==200){error(res,parsed.status,'invalid');return;}
       const cacheOnly=req.url==='/api/tts/cached';
       const wav=await tts.run(parsed.value,disconnected.signal,cacheOnly);
       if(disconnected.signal.aborted)return;
       if(!wav){error(res,cacheOnly?404:503,'unavailable');return;}
-      res.writeHead(200,{'content-type':'audio/wav','content-length':wav.byteLength,'cache-control':'no-store','x-content-type-options':'nosniff'});
+      res.writeHead(200,{'content-type':'audio/wav','content-length':wav.byteLength,'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','connection':'close'});
       res.end(Buffer.from(wav));return;
     }
     if(req.url==='/api/research/topic'){
       if(req.method!=='POST'){error(res,405,'invalid');return;}
       if(headers.origin!==origin){error(res,403,'blocked');return;}
       if(typeof headers['content-type']!=='string'||!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(headers['content-type'])||headers['content-encoding']!==undefined){error(res,415,'invalid');return;}
+      const length=headers['content-length'];
+      if(length!==undefined&&(!/^\d+$/.test(length)||Number(length)>MAX_BYTES)){error(res,413,'invalid');return;}
       const parsed=await readBody(req);
       if(parsed.status!==200){error(res,parsed.status,'invalid');return;}
       const v=parsed.value;

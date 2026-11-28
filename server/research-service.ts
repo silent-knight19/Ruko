@@ -12,19 +12,56 @@ async function boundedText(response:Response,max:number):Promise<string>{
   finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
   const bytes=new Uint8Array(size);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength;}return new TextDecoder().decode(bytes);
 }
-function plain(s:string){return s.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&#8377;|&#x20b9;/gi,'₹').replace(/\s+/g,' ').trim();}
+function plain(s:string){return s.replace(/<[^<>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&#8377;|&#x20b9;/gi,'₹').replace(/\s+/g,' ').trim();}
+function stripTagBlocks(html:string,tag:string):string{
+  const lower=html.toLowerCase(),open='<'+tag,close='</'+tag;
+  let out='',pos=0;
+  while(pos<html.length){
+    const start=lower.indexOf(open,pos);
+    if(start===-1){out+=html.slice(pos);break;}
+    const nextChar=lower[start+open.length]??'';
+    if(nextChar!=='>'&&!/\s/.test(nextChar)){out+=html.slice(pos,start+open.length);pos=start+open.length;continue;}
+    out+=html.slice(pos,start);
+    const gt=html.indexOf('>',start+open.length);
+    if(gt===-1)break;
+    const end=lower.indexOf(close,gt+1);
+    if(end===-1)break;
+    const endGt=html.indexOf('>',end+close.length);
+    if(endGt===-1)break;
+    pos=endGt+1;
+  }
+  return out;
+}
+function extractTagBlocks(html:string,tag:string):string[]{
+  const lower=html.toLowerCase(),open='<'+tag,close='</'+tag,blocks:string[]=[];
+  let pos=0;
+  while(pos<html.length){
+    const start=lower.indexOf(open,pos);
+    if(start===-1)break;
+    const nextChar=lower[start+open.length]??'';
+    if(nextChar!=='>'&&!/\s/.test(nextChar)){pos=start+open.length;continue;}
+    const gt=html.indexOf('>',start+open.length);
+    if(gt===-1)break;
+    const end=lower.indexOf(close,gt+1);
+    if(end===-1)break;
+    blocks.push(html.slice(gt+1,end));
+    const endGt=html.indexOf('>',end+close.length);
+    pos=endGt===-1?html.length:endGt+1;
+  }
+  return blocks;
+}
 export function parsePibArticle(id:string,html:string):PublicArticle|null{
   if(!/^\d{7}$/.test(id))return null;
-  const source=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
+  const source=stripTagBlocks(stripTagBlocks(html,'script'),'style');
   const text=plain(source);
   const date=text.match(/Posted On:\s*(\d{1,2} [A-Z]{3} \d{4})\b/i)?.[1]?.toUpperCase();
   if(!date||!text.includes('Release ID: '+id)||!/(cyber|fraud|chakshu|sanchar saathi|scam)/i.test(text))return null;
-  const title=[...source.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map(m=>plain(m[1]!)).find(t=>t.length>=4&&t.length<=240&&/(cyber|fraud|chakshu|sanchar saathi|scam)/i.test(t));
+  const title=extractTagBlocks(source,'h2').map(plain).find(t=>t.length>=4&&t.length<=240&&/(cyber|fraud|chakshu|sanchar saathi|scam)/i.test(t));
   if(!title||/[<>\p{Cc}\p{Cf}]/u.test(title))return null;
   // Only extract the precisely identified official national annual table.
   const metrics:{year:number;complaints:number;reportedCrore:number}[]=[];
-  for(const table of source.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)){
-    const rows=[...table[1]!.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>[...m[1]!.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c=>plain(c[1]!)));
+  for(const table of extractTagBlocks(source,'table')){
+    const rows=extractTagBlocks(table,'tr').map(tr=>[...tr.matchAll(/<t[dh]\b[^>]*>([^<]*(?:<(?!\/?t[dh]\b)[^<]*)*)<\/t[dh]>/gi)].map(c=>plain(c[1]!)));
     const header=rows[0];
     if(!header||header.length!==3||!/^Year$/i.test(header[0]!)||!/^Number of financial frauds complaints on NCRP$/i.test(header[1]!)||!/^Amount Reported\s*\(₹\s*In Crore\)$/i.test(header[2]!))continue;
     for(const row of rows.slice(1)){

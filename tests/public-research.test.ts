@@ -44,4 +44,11 @@ describe('public government web research',()=>{
     expect(await createResearchService(config,transport).run('bank-kyc')).toBeNull();
     expect(transport).toHaveBeenCalledTimes(count);
   });
+  it('handles malformed unclosed HTML tags in linear time without ReDoS',()=>{
+    const malformed='<script '.repeat(15000)+'<table '.repeat(15000)+'<h2>Cyber fraud</h2><p>Posted On: 11 FEB 2026</p><p>(Release ID: 2226441)</p>';
+    const start=performance.now();
+    const parsed=parsePibArticle(id,malformed);
+    expect(performance.now()-start).toBeLessThan(200);
+    expect(parsed).toBeNull();
+  });
 });

@@ -39,4 +39,10 @@ describe('private assistance report',()=>{
     expect(report).toContain('अभी पूरे हुए हैं या नहीं');
     expect(report).not.toContain('9/10');
   });
+  it('strips bare phishing domains and defanged URLs from optional narrative',()=>{
+    const state=incident('Caller told me to open evil-phish.example/kyc or hxxps://bad.test/login');
+    const report=buildHelpReport(state,true);
+    expect(report).not.toMatch(/evil-phish\.example|bad\.test/);
+    expect(report).toContain('[लिंक हटाया गया]');
+  });
 });

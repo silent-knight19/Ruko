@@ -60,3 +60,9 @@ it('full typed replacement masks mixed codes after an earlier redaction',()=>{
   expect(next.text).toBe('Bank OTP '+MASK);
   expect(next.masks.map(m=>m.kind)).toEqual(['banking-secret']);
 });
+
+it('masks secrets obfuscated with zero-width joiners or past-tense assignments',()=>{
+  const zw=editDraft('My O\u2060TP was 48\u20602910 and password was secretPass1',emptyDraft());
+  expect(zw.text).not.toMatch(/482910|secretPass1/);
+  expect(zw.masks.length).toBeGreaterThanOrEqual(2);
+});

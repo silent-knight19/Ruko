@@ -16,7 +16,7 @@ const HANDLE = /[\p{L}\p{N}._+-]+@[\p{L}\p{N}._-]+/gu;
 const DIAL = /\*(?:401|21)(?:[ \t*-]*\d+)*#?/g;
 const DELIMITER = /[.!?;\n]|,(?!\d)|\b(?:but|then|phir)\b|लेकिन|परंतु/iu;
 export function normalizeDigits(text: string): string {
-  return text.normalize('NFKC').replace(/\u200b|\u200c|\u200d/gu,'').replace(/[०-९]/g, digit => String(digit.charCodeAt(0)-0x966))
+  return text.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/gu,'').replace(/[०-९]/g, digit => String(digit.charCodeAt(0)-0x966))
     .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0)-0x660))
     .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0)-0x6f0));
 }
@@ -75,7 +75,7 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
     }
   }
   // Explicit password assignments are secrets even when the value is not numeric.
-  const assigned=/(?:\b(?:password|passcode)\b|पासवर्ड)\s*(?:[:=]\s*|\bis\s+|है\s+)(\S+)/giu;
+  const assigned=/(?:\b(?:password|passcode)\b|पासवर्ड)\s*(?:[:=]\s*|\b(?:is|was)\s+|(?:है|था|थी)\s+)(\S+)/giu;
   for(const m of text.matchAll(assigned)){
     const value=m[1];
     if(!value)continue;
@@ -99,7 +99,7 @@ export function sanitizeSegment(raw: string, options: SanitizeOptions = {}): San
     const kind=pendingAt(match.index)??secretKind(left,right);
     if(kind) add(match.index,match.index+match[0].length,kind);
   }
-  const assignedCode=/(?:\b(?:otp|cvv|pin|verification code|security code|bank code|banking code)\b|ओ[\s-]*टी[\s-]*पी|पिन|सीवीवी)\s*(?:[:=]\s*|\bis\s+|है\s+)(\S+)/giu;
+  const assignedCode=/(?:\b(?:otp|cvv|pin|verification code|security code|bank code|banking code)\b|ओ[\s-]*टी[\s-]*पी|पिन|सीवीवी)\s*(?:[:=]\s*|\b(?:is|was)\s+|(?:है|था|थी)\s+)(\S+)/giu;
   for(const m of text.matchAll(assignedCode)){
     const v=m[1];
     if(!v||!/\d/u.test(v))continue;
