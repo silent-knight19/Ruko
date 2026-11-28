@@ -76,6 +76,7 @@ export class SpeechCapture {
   private current: RecognitionLike | null = null;
   private finals = new Map<number, SanitizedDescription>();
   private interim = new Map<number, SanitizedDescription>();
+  private interimContext = new Map<number, MaskKind>();
   private committed: SanitizedDescription = BLANK;
   private elapsedMs = 0;
   private startedAt = 0;
@@ -147,6 +148,7 @@ export class SpeechCapture {
     } else if (!this.canContinue) return 'failed';
     this.finals.clear();
     this.interim.clear();
+    this.interimContext.clear();
     this.reason = 'ended';
     this.stopping = false;
     const epoch = ++this.generation;
@@ -163,18 +165,23 @@ export class SpeechCapture {
           if (!item || this.finals.has(i)) continue;
           const transcript = item[0]?.transcript ?? '';
           // Contextual secret metadata, not raw values, may cross result indexes.
-          const pending = this.pendingBefore(i);
-          const segment = sanitizeSegment(transcript, { streaming: !item.isFinal, pending }).description;
+          const pending = this.pendingBefore(i) ?? this.interimContext.get(i) ?? null;
+          const sanitized = sanitizeSegment(transcript, { streaming: !item.isFinal, pending });
           if (item.isFinal) {
-            this.finals.set(i, segment);
+            this.finals.set(i, sanitized.description);
             this.interim.delete(i);
+            this.interimContext.delete(i);
           } else {
-            this.interim.set(i, segment);
+            this.interim.set(i, sanitized.description);
+            if (sanitized.pending) this.interimContext.set(i, sanitized.pending);
           }
         }
         // Interim tails can shrink or be replaced. Never append full cumulative events.
         for (const index of this.interim.keys()) {
-          if (index >= event.results.length) this.interim.delete(index);
+          if (index >= event.results.length) {
+            this.interim.delete(index);
+            this.interimContext.delete(index);
+          }
         }
         this.emitUpdate();
       };
@@ -239,6 +246,7 @@ export class SpeechCapture {
     }
     this.finals.clear();
     this.interim.clear();
+    this.interimContext.clear();
     this.callbacks.end({
       final: merged.final.text.trim() ? merged.final : null,
       provisional: merged.hasInterim && merged.provisional.text.trim() ? merged.provisional : null,
@@ -257,7 +265,7 @@ export class SpeechCapture {
       instance.onresult = null; instance.onerror = null; instance.onend = null;
       try { instance.abort(); } catch { /* already stopped */ }
     }
-    this.finals.clear(); this.interim.clear();
+    this.finals.clear(); this.interim.clear(); this.interimContext.clear();
     this.committed = BLANK;
     this.elapsedMs = 0;
     this.reason = 'aborted';
