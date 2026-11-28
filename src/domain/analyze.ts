@@ -18,6 +18,18 @@ const DIRECT_ACTOR=/\b(?:caller|they|he|she|officer|bank|police)\b.{0,40}\b(?:as
 const NOT_REQUIRED=/\b(?:not required|not needed|need not|no need)\b|(?:जरूरत|ज़रूरत|आवश्यकता)\s+not/iu;
 const VERIFIED=/\b(?:i called|user initiated|independently)\b.*\b(?:official|verified)\b|\b(?:official|verified)\b.*\b(?:support app|portal|branch)\b/iu;
 
+/** Link mention is not a request. Require a directed actor and instruction,
+ * and keep ordinary, protective and educational contexts out. */
+export function suspiciousLinkRequest(t:string):boolean{
+  if(!/\b(?:link|links|url)\b/iu.test(t)||EDU.test(t)||VERIFIED.test(t))return false;
+  if(/\b(?:not|never|dont|don't|didn't|did not|no)\b.{0,45}\b(?:ask|asked|click|open|follow|visit|request)\b/iu.test(t)||
+     /\b(?:link|links|url)\b.{0,24}\b(?:not|dont|don't|never)\b.{0,18}\b(?:open|click|asked|ask)\b/iu.test(t))return false;
+  if(/^\s*(?:i|we|user)\s+(?:asked|requested|opened|clicked|chose)\b/iu.test(t))return false;
+  const actor=/\b(?:caller|stranger|scammer|fraudster|unknown (?:person|number|sender)|officer|they)\b/iu.test(t);
+  const directed=/\b(?:asked|told|said|instructed|requested|demanded|ask|tells)\b/iu.test(t)&&/\b(?:click|open|follow|visit|tap)\b/iu.test(t);
+  return actor&&directed;
+}
+
 function secretDemand(t:string):boolean{
   if(!SECRET.test(t))return false;
   if(NOT_REQUIRED.test(t)&&!/\b(?:asked|demanded|requested)\b.{0,35}\b(?:otp|cvv|pin|password)\b/iu.test(t))return false;
@@ -150,7 +162,7 @@ export function analyze(description: SanitizedDescription, clarification?: Clari
       if(request){device=true;deviceContext=true;add('suspicious-app',span);if(/(?:\bapk\b|\.apk)/iu.test(t))apk=true;if(/anydesk|teamviewer|screen share|screen sharing|remote control|share screen/iu.test(t))add('remote-control',span);
         if((p||/\b(?:transfer money|safe account|payment)\b/iu.test(t))&&(thr||a))linked=true;}
     }
-    if(/\b(?:link|url)\b/iu.test(t)&&/\b(?:asked|click|open|sent)\b/iu.test(t)&&!NEG.test(t)&&!verifiedClause){add('suspicious-link',span);}
+    if(!verifiedClause&&suspiciousLinkRequest(t)){add('suspicious-link',span);}
   }
   if(clarification?.answer==='yes'&&pieces[0]){
     const span=pieces[0].span;
